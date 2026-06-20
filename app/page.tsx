@@ -1,0 +1,306 @@
+"use client";
+
+import { useCallback, useRef, useState } from "react";
+import type { Defect, InspectionResult, Severity, Verdict } from "@/lib/types";
+
+const SEVERITY_COLOR: Record<Severity, string> = {
+  low: "#3b82f6",
+  medium: "#eab308",
+  high: "#f97316",
+  critical: "#ef4444",
+};
+
+const VERDICT_STYLE: Record<Verdict, { label: string; cls: string }> = {
+  pass: { label: "PASS", cls: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40" },
+  fail: { label: "FAIL", cls: "bg-red-500/15 text-red-300 border-red-500/40" },
+  uncertain: { label: "UNCERTAIN", cls: "bg-amber-500/15 text-amber-300 border-amber-500/40" },
+};
+
+const EXAMPLES = [
+  "Check the label is straight and fully adhered, and the cap is sealed.",
+  "Inspect the PCB for missing components, solder bridges, or bent pins.",
+  "Look for scratches, dents, or discoloration on the metal surface.",
+  "Check the bottle fill level is consistent and there are no cracks.",
+];
+
+type FeedbackState = Record<number, "confirm" | "reject">;
+
+export default function Home() {
+  const [image, setImage] = useState<string | null>(null);
+  const [instruction, setInstruction] = useState("");
+  const [result, setResult] = useState<InspectionResult | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [hovered, setHovered] = useState<number | null>(null);
+  const [feedback, setFeedback] = useState<FeedbackState>({});
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const onFile = useCallback((file: File | undefined) => {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setError("Please choose an image file.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setImage(reader.result as string);
+      setResult(null);
+      setFeedback({});
+      setError(null);
+    };
+    reader.readAsDataURL(file);
+  }, []);
+
+  const inspect = useCallback(async () => {
+    if (!image) return;
+    setLoading(true);
+    setError(null);
+    setResult(null);
+    setFeedback({});
+    try {
+      const res = await fetch("/api/inspect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ image, instruction }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error ?? "Inspection failed.");
+      setResult(data as InspectionResult);
+    } catch (err: any) {
+      setError(err?.message ?? "Something went wrong.");
+    } finally {
+      setLoading(false);
+    }
+  }, [image, instruction]);
+
+  const sendFeedback = useCallback(
+    async (idx: number, decision: "confirm" | "reject", defect: Defect) => {
+      setFeedback((f) => ({ ...f, [idx]: decision }));
+      try {
+        await fetch("/api/feedback", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            instruction,
+            decision,
+            defectLabel: defect.label,
+            defectType: defect.type,
+            bbox: defect.bbox,
+          }),
+        });
+      } catch {
+        /* non-blocking: the capture log is best-effort in the MVP */
+      }
+    },
+    [instruction]
+  );
+
+  return (
+    <main className="mx-auto max-w-3xl px-4 py-8 sm:py-12">
+      <header className="mb-8">
+        <div className="flex items-center gap-2">
+          <div className="h-7 w-7 rounded-md bg-white text-black grid place-items-center font-bold">S</div>
+          <h1 className="text-xl font-semibold tracking-tight">Specto</h1>
+        </div>
+        <p className="mt-2 text-sm text-neutral-400">
+          Visual QC you <span className="text-neutral-200">talk to</span>. Upload an image, describe what good looks
+          like, get defects localized and explained — <span className="text-neutral-200">zero training</span>.
+        </p>
+      </header>
+
+      {/* Uploader */}
+      <section
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          onFile(e.dataTransfer.files?.[0]);
+        }}
+        className="rounded-2xl border border-neutral-800 bg-neutral-950/60 p-4"
+      >
+        {!image ? (
+          <button
+            onClick={() => fileRef.current?.click()}
+            className="flex w-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-neutral-700 py-14 text-center transition hover:border-neutral-500 hover:bg-neutral-900/40"
+          >
+            <span className="text-3xl">📷</span>
+            <span className="text-sm text-neutral-300">Drop an image, or click to upload / take a photo</span>
+            <span className="text-xs text-neutral-500">JPEG · PNG · WebP</span>
+          </button>
+        ) : (
+          <ImageStage image={image} result={result} hovered={hovered} setHovered={setHovered} />
+        )}
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          onChange={(e) => onFile(e.target.files?.[0] ?? undefined)}
+        />
+        {image && (
+          <button
+            onClick={() => fileRef.current?.click()}
+            className="mt-3 text-xs text-neutral-400 underline-offset-2 hover:underline"
+          >
+            Choose a different image
+          </button>
+        )}
+      </section>
+
+      {/* Instruction */}
+      <section className="mt-4">
+        <label className="text-xs font-medium text-neutral-400">What should a good part look like? (instruction)</label>
+        <textarea
+          value={instruction}
+          onChange={(e) => setInstruction(e.target.value)}
+          rows={2}
+          placeholder="e.g. The cap should be fully sealed and the label straight with no tears."
+          className="mt-1 w-full resize-none rounded-xl border border-neutral-800 bg-neutral-950/60 px-3 py-2.5 text-sm text-neutral-100 outline-none placeholder:text-neutral-600 focus:border-neutral-600"
+        />
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {EXAMPLES.map((ex) => (
+            <button
+              key={ex}
+              onClick={() => setInstruction(ex)}
+              className="rounded-full border border-neutral-800 px-2.5 py-1 text-[11px] text-neutral-400 transition hover:border-neutral-600 hover:text-neutral-200"
+            >
+              {ex.length > 38 ? ex.slice(0, 38) + "…" : ex}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <button
+        onClick={inspect}
+        disabled={!image || loading}
+        className="mt-5 w-full rounded-xl bg-white py-3 text-sm font-semibold text-black transition enabled:hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        {loading ? "Inspecting…" : "Inspect"}
+      </button>
+
+      {error && (
+        <p className="mt-4 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-300">{error}</p>
+      )}
+
+      {/* Results */}
+      {result && (
+        <section className="mt-6 animate-fade-up">
+          <div className="flex items-center justify-between gap-3">
+            <span className={`rounded-md border px-2.5 py-1 text-xs font-bold tracking-wide ${VERDICT_STYLE[result.verdict].cls}`}>
+              {VERDICT_STYLE[result.verdict].label}
+            </span>
+            <span className="text-[11px] text-neutral-500">
+              {result.defects.length} finding{result.defects.length === 1 ? "" : "s"} · {result.latencyMs} ms · {result.model}
+            </span>
+          </div>
+          {result.summary && <p className="mt-3 text-sm text-neutral-300">{result.summary}</p>}
+
+          <div className="mt-4 space-y-3">
+            {result.defects.map((d, i) => (
+              <article
+                key={i}
+                onMouseEnter={() => setHovered(i)}
+                onMouseLeave={() => setHovered(null)}
+                className="animate-fade-up rounded-xl border border-neutral-800 bg-neutral-950/60 p-3.5"
+                style={{ animationDelay: `${i * 60}ms` }}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: SEVERITY_COLOR[d.severity] }} />
+                    <h3 className="text-sm font-semibold text-neutral-100">{d.label}</h3>
+                  </div>
+                  <span className="shrink-0 text-[11px] uppercase tracking-wide text-neutral-500">
+                    {d.severity} · {Math.round(d.confidence * 100)}%
+                  </span>
+                </div>
+                <p className="mt-1.5 text-sm leading-relaxed text-neutral-400">{d.reasoning}</p>
+
+                <div className="mt-3 flex items-center gap-2">
+                  <button
+                    onClick={() => sendFeedback(i, "confirm", d)}
+                    className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                      feedback[i] === "confirm"
+                        ? "border-emerald-500/60 bg-emerald-500/15 text-emerald-300"
+                        : "border-neutral-800 text-neutral-300 hover:border-emerald-500/50"
+                    }`}
+                  >
+                    ✓ Real defect
+                  </button>
+                  <button
+                    onClick={() => sendFeedback(i, "reject", d)}
+                    className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                      feedback[i] === "reject"
+                        ? "border-red-500/60 bg-red-500/15 text-red-300"
+                        : "border-neutral-800 text-neutral-300 hover:border-red-500/50"
+                    }`}
+                  >
+                    ✕ False alarm
+                  </button>
+                  {feedback[i] && <span className="text-[11px] text-neutral-500">logged → trains the model</span>}
+                </div>
+              </article>
+            ))}
+
+            {result.defects.length === 0 && (
+              <p className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-6 text-center text-sm text-emerald-300/90">
+                No defects found. Part looks good.
+              </p>
+            )}
+          </div>
+        </section>
+      )}
+
+      <footer className="mt-12 border-t border-neutral-900 pt-4 text-[11px] text-neutral-600">
+        Specto MVP · zero-shot reasoning + localization · corrections captured to <code>data/feedback.jsonl</code> (the
+        learning-loop seed).
+      </footer>
+    </main>
+  );
+}
+
+function ImageStage({
+  image,
+  result,
+  hovered,
+  setHovered,
+}: {
+  image: string;
+  result: InspectionResult | null;
+  hovered: number | null;
+  setHovered: (i: number | null) => void;
+}) {
+  return (
+    <div className="relative overflow-hidden rounded-xl bg-black">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={image} alt="inspection target" className="block max-h-[60vh] w-full object-contain" />
+      {result?.defects.map((d, i) => {
+        const active = hovered === null || hovered === i;
+        return (
+          <div
+            key={i}
+            onMouseEnter={() => setHovered(i)}
+            onMouseLeave={() => setHovered(null)}
+            className="animate-box-in absolute cursor-pointer transition-opacity"
+            style={{
+              left: `${d.bbox.x * 100}%`,
+              top: `${d.bbox.y * 100}%`,
+              width: `${d.bbox.width * 100}%`,
+              height: `${d.bbox.height * 100}%`,
+              border: `2px solid ${SEVERITY_COLOR[d.severity]}`,
+              boxShadow: hovered === i ? `0 0 0 9999px rgba(0,0,0,0.45)` : "none",
+              opacity: active ? 1 : 0.25,
+              animationDelay: `${i * 80}ms`,
+            }}
+          >
+            <span
+              className="absolute -top-5 left-0 whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-semibold text-black"
+              style={{ background: SEVERITY_COLOR[d.severity] }}
+            >
+              {d.label}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}

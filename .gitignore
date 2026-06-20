@@ -1,0 +1,14 @@
+/node_modules
+/.next
+/out
+/build
+*.tsbuildinfo
+next-env.d.ts
+
+# Local secrets
+.env
+.env.local
+
+# Learning-loop capture (operator corrections) — local only for the MVP
+/data/*.jsonl
+!/data/.gitkeep
