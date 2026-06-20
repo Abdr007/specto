@@ -30,11 +30,17 @@ const VERDICT_STYLE: Record<Verdict, { label: string; cls: string }> = {
   uncertain: { label: "UNCERTAIN", cls: "bg-amber-500/15 text-amber-300 border-amber-500/40" },
 };
 
-const EXAMPLES = [
-  "Check the label is straight and fully adhered, and the cap is sealed.",
-  "Inspect the PCB for missing components, solder bridges, or bent pins.",
-  "Look for scratches, dents, or discoloration on the metal surface.",
-  "Check the bottle fill level is consistent and there are no cracks.",
+// Cross-domain examples — Specto inspects anything, not just factory parts.
+// The breadth is the pitch: one tool for QC, field, logistics, insurance, agriculture, docs.
+const EXAMPLES: { tag: string; text: string }[] = [
+  { tag: "🏭 Manufacturing", text: "Inspect this part for scratches, dents, cracks, or discoloration." },
+  { tag: "☀️ Solar / field", text: "Find cracked cells, hot spots, or debris on this solar panel." },
+  { tag: "📦 Logistics", text: "Is this package damaged — dents, tears, crushing, or a broken seal?" },
+  { tag: "🚗 Vehicle damage", text: "Find dents, scratches, and paint damage on this car for a claim." },
+  { tag: "🥦 Agriculture", text: "Spot bruising, rot, mold, or pest damage on this produce." },
+  { tag: "🏗️ Construction", text: "Check this weld/surface for cracks, gaps, corrosion, or misalignment." },
+  { tag: "📄 Documents", text: "Check this label/form is filled, legible, and not torn or smudged." },
+  { tag: "💊 Pharma / lab", text: "Inspect this blister pack for missing pills, deformities, or seal breaks." },
 ];
 
 type FeedbackState = Record<number, "confirm" | "reject">;
@@ -196,8 +202,9 @@ export default function Home() {
           <h1 className="text-xl font-semibold tracking-tight">Specto</h1>
         </div>
         <p className="mt-2 text-sm text-neutral-400">
-          Visual QC you <span className="text-neutral-200">talk to</span>. Upload an image, describe what good looks
-          like, get defects localized and explained — <span className="text-neutral-200">zero training</span>.
+          Inspect <span className="text-neutral-200">anything</span> — a part, a panel, a package, produce, a claim.
+          Upload an image, describe what good looks like, get problems localized and explained.{" "}
+          <span className="text-neutral-200">No training, no setup.</span>
         </p>
       </header>
 
@@ -310,11 +317,12 @@ export default function Home() {
         <div className="mt-2 flex flex-wrap gap-1.5">
           {EXAMPLES.map((ex) => (
             <button
-              key={ex}
-              onClick={() => setInstruction(ex)}
+              key={ex.tag}
+              onClick={() => setInstruction(ex.text)}
+              title={ex.text}
               className="rounded-full border border-neutral-800 px-2.5 py-1 text-[11px] text-neutral-400 transition hover:border-neutral-600 hover:text-neutral-200"
             >
-              {ex.length > 38 ? ex.slice(0, 38) + "…" : ex}
+              {ex.tag}
             </button>
           ))}
         </div>

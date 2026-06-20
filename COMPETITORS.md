@@ -2,6 +2,8 @@
 
 Research current to June 2026. Vendor accuracy figures are self-reported unless tied to a public benchmark — treat with skepticism.
 
+> **Strategic conclusion (decided 2026-06-21): go broad, cross-domain, self-serve.** The dangerous competitor is **Allus AI** (YC F25) — a manufacturing **vision foundation model** (1B params, 1.5B proprietary industrial image pairs over 5 yrs, 99.95%/99.2% accuracy, edge deploy to cameras/PCs/robots, Fortune-500 logos incl. Apple/Tesla/Foxconn/Tencent/Panasonic, ~$1k/site/mo, oversubscribed seed w/ Tencent + YC; Foxconn + NVIDIA founders). Their proprietary-data moat makes a head-on fight on the **factory floor unwinnable with a general VLM.** So Specto does NOT compete there. Specto targets where Allus is structurally absent: **non-manufacturing inspection** (field/asset, logistics/returns, insurance, agriculture, lab, documents) + **long-tail SMBs** too small for a $1k/site sales motion — phone-first, free-to-start, no hardware, conversational, self-improving. A general VLM's cross-domain breadth is an *advantage* there, not a liability. Sources: allus.ai, ycombinator.com/companies/allus-ai, 007venturepartners.com/signals/allus-ai.
+
 ## Matrix
 
 | Company | What they do | Training data? | Pricing | Industries | Sales motion | Weakness Specto exploits |

@@ -1,10 +1,17 @@
-# Specto — visual QC you talk to
+# Specto — inspect anything, instantly
 
-Zero-shot defect detection MVP. Upload an image, describe in plain English what a good part looks like, and Specto localizes defects with bounding boxes **and explains why** — with no training, no labeling, no model setup.
+Upload **any** image — a manufactured part, a solar panel, a shipping box, produce, a damaged car for an insurance claim — describe in plain English what "good" looks like, and Specto localizes the problems with bounding boxes **and explains why**. No training, no labeling, no setup, no hardware.
 
-The wedge vs. Averroes / Landing AI / Cognex: everyone else makes you **collect images → label → train → deploy**. Specto gives instant value on image #1, and every operator ✓/✗ correction is captured as the seed of a self-improving loop.
+## Positioning: broad, cross-domain, self-serve
 
-> Reality check (so we build honestly): pure zero-shot is great for the *first-wow* and triage, not yet for final-QC accuracy. On the MMAD benchmark the best general VLM scores ~75% — good enough to impress and triage, not to replace a trained model. The product strategy is **zero-shot onboarding → silent few-shot/fine-tune improvement** from the captured corrections.
+The visual-inspection market is splitting. **Allus AI** (YC F25) is building a manufacturing **vision foundation model** (1B params, 1.5B proprietary industrial image pairs, 99.95% accuracy, Fortune-500 logos, ~$1k/site/mo, edge deployment). Their data moat on the **factory floor is unbeatable with a general VLM — so we don't fight there.**
+
+Specto wins where Allus is structurally absent:
+- **Cross-domain** — field/asset (solar, construction, telecom), logistics & returns damage, insurance claims, agriculture, lab/pharma, documents. A manufacturing foundation model has *no edge* outside the factory; a general VLM's breadth is the advantage.
+- **Self-serve & long-tail** — no $1k/site sales call, no camera/PLC integration. Snap a phone photo, get an answer in seconds, free to start. The small shops and one-off inspectors nobody serves.
+- **Conversational & self-improving** — talk to it, get *why*, correct it with ✓/✗, and it captures the corrections as the seed of a per-use-case tuned model.
+
+> Honesty note: a general VLM scores ~75% on the MMAD industrial benchmark — great for instant-wow + triage across *any* domain, not a 99.95% factory-floor gate. That trade is exactly right for the broad self-serve market we're targeting; depth-per-vertical comes later from the captured corrections.
 
 ## Stack
 

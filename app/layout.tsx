@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Specto — visual QC you talk to",
-  description: "Zero-shot defect detection. Upload an image, describe what good looks like, get defects localized and explained. No training.",
+  title: "Specto — inspect anything, instantly",
+  description: "Upload any image — a part, panel, package, produce, or damage claim — describe what good looks like, and get problems localized and explained. No training, no setup.",
 };
 
 export const viewport: Viewport = {
