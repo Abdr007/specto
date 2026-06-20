@@ -31,6 +31,8 @@ export async function POST(req: Request) {
     defectType: body.defectType,
     bbox: body.bbox,
     note: body.note,
+    profileId: body.profileId,
+    profileName: body.profileName,
   };
 
   try {

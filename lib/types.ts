@@ -56,4 +56,30 @@ export interface FeedbackRecord {
   defectType?: string;
   bbox?: BBox;
   note?: string;
+  /** Part-type profile this correction belongs to — the unit a future fine-tune groups by. */
+  profileId?: string;
+  profileName?: string;
+}
+
+/** Aggregated learning-loop stats for one profile (or the "unassigned" bucket). */
+export interface ProfileStats {
+  profileId: string | null;
+  profileName: string | null;
+  /** Operator "✓ real defect" confirmations. */
+  confirmed: number;
+  /** Operator "✕ false alarm" rejections. */
+  rejected: number;
+  total: number;
+  /** Distinct defect types seen in confirmations — fine-tune signal diversity. */
+  defectTypes: string[];
+  /** Whether enough confirmed corrections have accrued to graduate to a tuned model. */
+  trainReady: boolean;
+  /** Confirmed corrections still needed before this profile is train-ready. */
+  remainingToReady: number;
+}
+
+export interface FeedbackStatsResponse {
+  /** Confirmed corrections per profile required before a fine-tune is worthwhile. */
+  threshold: number;
+  profiles: ProfileStats[];
 }

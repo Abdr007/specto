@@ -1,7 +1,21 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
-import type { Defect, InspectionResult, Severity, Verdict } from "@/lib/types";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type {
+  Defect,
+  InspectionResult,
+  Severity,
+  Verdict,
+  FeedbackStatsResponse,
+  ProfileStats,
+} from "@/lib/types";
+import {
+  loadProfiles,
+  saveProfile,
+  deleteProfile,
+  markProfileUsed,
+  type InspectionProfile,
+} from "@/lib/profiles";
 
 const SEVERITY_COLOR: Record<Severity, string> = {
   low: "#3b82f6",
@@ -34,10 +48,62 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const [hovered, setHovered] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<FeedbackState>({});
+  const [profiles, setProfiles] = useState<InspectionProfile[]>([]);
+  const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
+  const [stats, setStats] = useState<FeedbackStatsResponse | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const refFileRef = useRef<HTMLInputElement>(null);
 
   const MAX_REFS = 3;
+
+  // Pull the aggregated learning-loop stats (confirmed corrections per profile).
+  const refreshStats = useCallback(async () => {
+    try {
+      const res = await fetch("/api/feedback/stats");
+      if (res.ok) setStats((await res.json()) as FeedbackStatsResponse);
+    } catch {
+      /* best-effort: the readiness panel just won't update */
+    }
+  }, []);
+
+  // Load saved inspection profiles + learning-loop stats on mount (client-only).
+  useEffect(() => {
+    setProfiles(loadProfiles());
+    refreshStats();
+  }, [refreshStats]);
+
+  const applyProfile = useCallback((p: InspectionProfile) => {
+    setActiveProfileId(p.id);
+    setInstruction(p.instruction);
+    setReferences(p.references.slice(0, MAX_REFS));
+    setResult(null);
+    setFeedback({});
+    setError(null);
+  }, []);
+
+  const saveCurrentProfile = useCallback(() => {
+    const active = profiles.find((p) => p.id === activeProfileId);
+    const suggested = active?.name ?? "";
+    const name = window.prompt("Name this inspection profile (part type):", suggested)?.trim();
+    if (!name) return;
+    const { profile, profiles: next } = saveProfile({
+      id: active && active.name === name ? active.id : undefined,
+      name,
+      instruction,
+      references,
+    });
+    setProfiles(next);
+    setActiveProfileId(profile.id);
+  }, [profiles, activeProfileId, instruction, references]);
+
+  const removeProfile = useCallback(
+    (id: string) => {
+      const next = deleteProfile(id);
+      setProfiles(next);
+      if (activeProfileId === id) setActiveProfileId(null);
+    },
+    [activeProfileId]
+  );
 
   const onRefFiles = useCallback((files: FileList | null) => {
     if (!files?.length) return;
@@ -83,16 +149,18 @@ export default function Home() {
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error ?? "Inspection failed.");
       setResult(data as InspectionResult);
+      if (activeProfileId) setProfiles(markProfileUsed(activeProfileId));
     } catch (err: any) {
       setError(err?.message ?? "Something went wrong.");
     } finally {
       setLoading(false);
     }
-  }, [image, instruction, references]);
+  }, [image, instruction, references, activeProfileId]);
 
   const sendFeedback = useCallback(
     async (idx: number, decision: "confirm" | "reject", defect: Defect) => {
       setFeedback((f) => ({ ...f, [idx]: decision }));
+      const active = profiles.find((p) => p.id === activeProfileId);
       try {
         await fetch("/api/feedback", {
           method: "POST",
@@ -103,13 +171,21 @@ export default function Home() {
             defectLabel: defect.label,
             defectType: defect.type,
             bbox: defect.bbox,
+            profileId: active?.id,
+            profileName: active?.name,
           }),
         });
+        refreshStats();
       } catch {
         /* non-blocking: the capture log is best-effort in the MVP */
       }
     },
-    [instruction]
+    [instruction, profiles, activeProfileId, refreshStats]
+  );
+
+  // Learning-loop stats for the currently selected profile (or the unassigned bucket).
+  const activeStat: ProfileStats | undefined = stats?.profiles.find((s) =>
+    activeProfileId ? s.profileId === activeProfileId : s.profileId === null
   );
 
   return (
@@ -124,6 +200,63 @@ export default function Home() {
           like, get defects localized and explained — <span className="text-neutral-200">zero training</span>.
         </p>
       </header>
+
+      {/* Inspection profiles — pick a saved part type to configure the line in one click. */}
+      <section className="mb-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-xs font-medium text-neutral-400">Inspection profiles</h2>
+          <button
+            onClick={saveCurrentProfile}
+            disabled={!instruction.trim() && references.length === 0}
+            className="rounded-lg border border-neutral-800 px-2.5 py-1 text-[11px] text-neutral-300 transition enabled:hover:border-neutral-600 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {activeProfileId ? "Update / save as…" : "Save current as profile"}
+          </button>
+        </div>
+        {profiles.length === 0 ? (
+          <p className="mt-2 text-[11px] text-neutral-600">
+            No saved profiles yet. Set an instruction + good samples, then save it as a reusable part type.
+          </p>
+        ) : (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {profiles.map((p) => {
+              const active = p.id === activeProfileId;
+              return (
+                <div
+                  key={p.id}
+                  className={`group flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] transition ${
+                    active
+                      ? "border-white/60 bg-white/10 text-neutral-100"
+                      : "border-neutral-800 text-neutral-400 hover:border-neutral-600 hover:text-neutral-200"
+                  }`}
+                >
+                  <button onClick={() => applyProfile(p)} className="flex items-center gap-1.5">
+                    <span className="font-medium">{p.name}</span>
+                    {p.references.length > 0 && (
+                      <span className="rounded bg-emerald-500/15 px-1 text-[9px] font-semibold text-emerald-300">
+                        {p.references.length} ref
+                      </span>
+                    )}
+                    {p.runCount > 0 && <span className="text-neutral-600">·{p.runCount}</span>}
+                  </button>
+                  <button
+                    onClick={() => removeProfile(p.id)}
+                    aria-label={`Delete ${p.name}`}
+                    className="text-neutral-600 opacity-0 transition hover:text-red-400 group-hover:opacity-100"
+                  >
+                    ✕
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Fine-tune readiness: the self-improvement flywheel, made visible. */}
+        {activeStat && activeStat.confirmed > 0 && stats && (
+          <TrainReadiness stat={activeStat} threshold={stats.threshold} />
+        )}
+      </section>
 
       {/* Uploader */}
       <section
@@ -335,6 +468,53 @@ export default function Home() {
         learning-loop seed).
       </footer>
     </main>
+  );
+}
+
+/**
+ * The self-improvement flywheel, made visible. As operators confirm real defects,
+ * a profile accrues labeled examples; once it crosses the threshold it has earned
+ * enough signal to graduate from zero/few-shot to a tuned detector.
+ */
+function TrainReadiness({ stat, threshold }: { stat: ProfileStats; threshold: number }) {
+  const pct = Math.min(100, Math.round((stat.confirmed / threshold) * 100));
+  const ready = stat.trainReady;
+  return (
+    <div
+      className={`mt-3 rounded-xl border p-3 ${
+        ready ? "border-emerald-500/40 bg-emerald-500/5" : "border-neutral-800 bg-neutral-950/40"
+      }`}
+    >
+      <div className="flex items-center justify-between text-[11px]">
+        <span className={ready ? "font-semibold text-emerald-300" : "text-neutral-300"}>
+          {ready ? "✓ Ready to fine-tune" : "Learning from corrections"}
+        </span>
+        <span className="text-neutral-500">
+          {stat.confirmed}/{threshold} confirmed
+          {stat.rejected > 0 && <span className="text-neutral-600"> · {stat.rejected} false-alarm</span>}
+        </span>
+      </div>
+      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-neutral-800">
+        <div
+          className={`h-full rounded-full transition-all ${ready ? "bg-emerald-400" : "bg-neutral-400"}`}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+      <p className="mt-2 text-[11px] text-neutral-500">
+        {ready ? (
+          <>
+            Enough labeled examples to train a dedicated model for this part type
+            {stat.defectTypes.length > 0 && <> ({stat.defectTypes.join(", ")})</>}. Pure zero-shot graduates to a tuned
+            detector here.
+          </>
+        ) : (
+          <>
+            {stat.remainingToReady} more confirmed defect{stat.remainingToReady === 1 ? "" : "s"} until this profile can
+            train its own model.
+          </>
+        )}
+      </p>
+    </div>
   );
 }
 

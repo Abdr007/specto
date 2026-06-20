@@ -52,7 +52,9 @@ data/                   # feedback.jsonl (gitignored)
 ## Next steps (post-MVP)
 
 - [x] Reference mode: upload 1–3 "good" samples → few-shot comparison for higher precision.
+- [x] Inspection profiles: save an instruction + good samples as a named part type; one click reconfigures the line (the high-mix/low-volume wedge). Stored in `localStorage` (`lib/profiles.ts`); corrections in `feedback.jsonl` are tagged with `profileId`/`profileName` so they group per part type — the unit a future fine-tune trains on.
+- [x] Fine-tune readiness trigger: `GET /api/feedback/stats` aggregates `feedback.jsonl` per profile; the UI shows a live "N/threshold confirmed → Ready to fine-tune" progress bar. The flywheel is now visible — a profile graduates from zero/few-shot to a tuned detector once it crosses the threshold (default 10 confirmed).
+- [ ] Wire an actual fine-tune job to the readiness trigger (export per-profile labeled set → train → swap detector).
 - [ ] Swap detector core to OpenCLIP + SAM2 (license-clean, better localization).
-- [ ] Background fine-tune trigger once `feedback.jsonl` crosses N confirmed examples per defect type.
 - [ ] Multi-image / batch + live camera stream.
-- [ ] Per-project "inspection profiles" (saved instruction + tolerances + accumulated corrections).
+- [ ] Server-backed profiles + tolerances (promote `lib/profiles.ts` from localStorage to a table).
