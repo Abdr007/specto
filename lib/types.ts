@@ -33,6 +33,8 @@ export interface InspectionResult {
   model: string;
   /** Milliseconds the inspection pass took. */
   latencyMs: number;
+  /** Number of known-good reference images used (0 = pure zero-shot). */
+  referenceCount: number;
 }
 
 export interface InspectRequest {
@@ -40,6 +42,8 @@ export interface InspectRequest {
   image: string;
   /** Plain-English description of what a good part looks like / what to check. */
   instruction: string;
+  /** Optional 1–3 "known-good" reference images (data URLs) for few-shot comparison. */
+  references?: string[];
 }
 
 /** One row of the learning-loop capture log (the seed of the self-improvement flywheel). */

@@ -3,17 +3,34 @@ import type { Defect, InspectionResult, Severity, Verdict } from "./types";
 
 const DEFAULT_MODEL = process.env.SPECTO_MODEL || "claude-sonnet-4-6";
 
-const SYSTEM_PROMPT = `You are Specto, an expert visual quality-control inspector for manufacturing and field inspection.
+const SYSTEM_PROMPT_ZERO_SHOT = `You are Specto, an expert visual quality-control inspector for manufacturing and field inspection.
 
 You are given ONE query image and a plain-English instruction describing what a GOOD part looks like and/or what defects to watch for. Your job is ZERO-SHOT: you were given no training examples. Inspect carefully and report defects.
 
-Rules:
-- Localize every defect with a bounding box in NORMALIZED coordinates (0..1), origin at the TOP-LEFT of the image. x,y is the top-left of the box; width,height are fractions of the image dimensions.
+Rules:`;
+
+const SYSTEM_PROMPT_FEW_SHOT = `You are Specto, an expert visual quality-control inspector for manufacturing and field inspection.
+
+You are given one or more KNOWN-GOOD reference images (parts that PASSED inspection), then ONE query image to judge, plus a plain-English instruction. Your job is FEW-SHOT comparison: treat the reference images as the definition of "normal".
+
+Few-shot rules (in addition to the general rules):
+- Anything in the query image that is consistent with the reference images is NORMAL — do NOT flag it, even if it looks unusual on its own. This includes expected texture, color, branding, shape, and lighting variation visible across the references.
+- Only flag deviations from the references that a quality inspector would care about: new damage, missing/extra material, misalignment, contamination, discoloration, or wrong dimensions not present in the good samples.
+- Lower your false-alarm rate aggressively. If a feature appears in any reference, it is acceptable by definition.
+
+General rules:`;
+
+const SYSTEM_RULES = `
+- Localize every defect with a bounding box in NORMALIZED coordinates (0..1), origin at the TOP-LEFT of the QUERY image. x,y is the top-left of the box; width,height are fractions of the image dimensions. Boxes always refer to the query image, never the references.
 - Only report things that are genuinely defects relative to the instruction. Do not invent defects. If the part looks good, return verdict "pass" with an empty defects list.
 - For each defect, the "reasoning" must explain WHY it is a defect with reference to the instruction or normal expectations — be specific and concrete (location, what is wrong, why it matters).
 - Use "uncertain" verdict when image quality, occlusion, or ambiguity prevents a confident call, and say what additional view would help.
 - Be calibrated with confidence. Subtle/ambiguous findings get lower confidence.
 - Always respond by calling the report_inspection tool. Never answer in free text.`;
+
+function buildSystemPrompt(hasReferences: boolean): string {
+  return (hasReferences ? SYSTEM_PROMPT_FEW_SHOT : SYSTEM_PROMPT_ZERO_SHOT) + SYSTEM_RULES;
+}
 
 const TOOL = {
   name: "report_inspection",
@@ -91,41 +108,65 @@ function normalizeDefect(raw: any): Defect {
 }
 
 const ALLOWED_MEDIA = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+const MAX_REFERENCES = 3;
 
-export async function runInspection(image: string, instruction: string): Promise<InspectionResult> {
+/** Validate a data URL and return an Anthropic image content block, or null if unusable. */
+function toImageBlock(dataUrl: string) {
+  try {
+    const { mediaType, data } = parseDataUrl(dataUrl);
+    if (!ALLOWED_MEDIA.includes(mediaType)) return null;
+    return { type: "image" as const, source: { type: "base64" as const, media_type: mediaType as any, data } };
+  } catch {
+    return null;
+  }
+}
+
+export async function runInspection(
+  image: string,
+  instruction: string,
+  references: string[] = []
+): Promise<InspectionResult> {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) throw new Error("ANTHROPIC_API_KEY is not set. Copy .env.example to .env.local.");
 
-  const { mediaType, data } = parseDataUrl(image);
-  if (!ALLOWED_MEDIA.includes(mediaType)) {
-    throw new Error(`Unsupported image type ${mediaType}. Use JPEG, PNG, WebP, or GIF.`);
+  const queryBlock = toImageBlock(image);
+  if (!queryBlock) {
+    throw new Error("Query image must be a base64 data URL of type JPEG, PNG, WebP, or GIF.");
   }
+
+  // Build few-shot reference blocks (skip any malformed ones; cap the count).
+  const refBlocks = (Array.isArray(references) ? references : [])
+    .slice(0, MAX_REFERENCES)
+    .map(toImageBlock)
+    .filter((b): b is NonNullable<typeof b> => b !== null);
 
   const client = new Anthropic({ apiKey });
   const started = Date.now();
+
+  // Compose: [ref 1 label, ref 1] ... then query label + query + instruction.
+  const content: any[] = [];
+  refBlocks.forEach((block, i) => {
+    content.push({ type: "text", text: `KNOWN-GOOD reference #${i + 1} (a part that passed inspection):` });
+    content.push(block);
+  });
+  content.push({
+    type: "text",
+    text: refBlocks.length > 0 ? "QUERY image to inspect (judge this one against the references above):" : "QUERY image to inspect:",
+  });
+  content.push(queryBlock);
+  content.push({
+    type: "text",
+    text: `Inspection instruction:\n${instruction.trim() || "Inspect this part for any visible manufacturing or surface defects."}`,
+  });
 
   const message = await client.messages.create({
     model: DEFAULT_MODEL,
     max_tokens: 2048,
     temperature: 0,
-    system: SYSTEM_PROMPT,
+    system: buildSystemPrompt(refBlocks.length > 0),
     tools: [TOOL],
     tool_choice: { type: "tool", name: "report_inspection" },
-    messages: [
-      {
-        role: "user",
-        content: [
-          {
-            type: "image",
-            source: { type: "base64", media_type: mediaType as any, data },
-          },
-          {
-            type: "text",
-            text: `Inspection instruction:\n${instruction.trim() || "Inspect this part for any visible manufacturing or surface defects."}`,
-          },
-        ],
-      },
-    ],
+    messages: [{ role: "user", content }],
   });
 
   const toolUse = message.content.find((b) => b.type === "tool_use");
@@ -143,5 +184,6 @@ export async function runInspection(image: string, instruction: string): Promise
     defects,
     model: DEFAULT_MODEL,
     latencyMs: Date.now() - started,
+    referenceCount: refBlocks.length,
   };
 }

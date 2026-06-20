@@ -18,7 +18,8 @@ export async function POST(req: Request) {
   }
 
   try {
-    const result = await runInspection(body.image, body.instruction ?? "");
+    const references = Array.isArray(body.references) ? body.references : [];
+    const result = await runInspection(body.image, body.instruction ?? "", references);
     return NextResponse.json(result);
   } catch (err: any) {
     const msg = err?.message ?? "Inspection failed.";

@@ -10,6 +10,7 @@ The wedge vs. Averroes / Landing AI / Cognex: everyone else makes you **collect 
 
 - **Next.js 15** (App Router) + TypeScript + Tailwind
 - **Reasoning + localization:** a vision LLM via the Anthropic API (`lib/inspect.ts`), forced into a structured `report_inspection` tool call returning `{ verdict, summary, defects[] }` with normalized bounding boxes.
+- **Zero-shot + few-shot:** works with no examples (zero-shot), or add **1–3 "known-good" reference images** and it switches to **few-shot comparison** — anything consistent with the good samples is treated as normal, which sharply cuts false alarms. The result header shows which mode ran.
 - **Learning loop:** `POST /api/feedback` appends every operator confirm/reject to `data/feedback.jsonl` — the labeled dataset that will drive fine-tuning in v2.
 
 ### Roadmap to the license-clean, higher-accuracy pipeline
@@ -50,7 +51,7 @@ data/                   # feedback.jsonl (gitignored)
 
 ## Next steps (post-MVP)
 
-- [ ] Reference mode: upload 1–3 "good" samples → few-shot memory bank for higher precision.
+- [x] Reference mode: upload 1–3 "good" samples → few-shot comparison for higher precision.
 - [ ] Swap detector core to OpenCLIP + SAM2 (license-clean, better localization).
 - [ ] Background fine-tune trigger once `feedback.jsonl` crosses N confirmed examples per defect type.
 - [ ] Multi-image / batch + live camera stream.

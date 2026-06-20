@@ -27,6 +27,7 @@ type FeedbackState = Record<number, "confirm" | "reject">;
 
 export default function Home() {
   const [image, setImage] = useState<string | null>(null);
+  const [references, setReferences] = useState<string[]>([]);
   const [instruction, setInstruction] = useState("");
   const [result, setResult] = useState<InspectionResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -34,6 +35,22 @@ export default function Home() {
   const [hovered, setHovered] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<FeedbackState>({});
   const fileRef = useRef<HTMLInputElement>(null);
+  const refFileRef = useRef<HTMLInputElement>(null);
+
+  const MAX_REFS = 3;
+
+  const onRefFiles = useCallback((files: FileList | null) => {
+    if (!files?.length) return;
+    const slots = MAX_REFS - references.length;
+    Array.from(files)
+      .filter((f) => f.type.startsWith("image/"))
+      .slice(0, slots)
+      .forEach((file) => {
+        const reader = new FileReader();
+        reader.onload = () => setReferences((r) => (r.length >= MAX_REFS ? r : [...r, reader.result as string]));
+        reader.readAsDataURL(file);
+      });
+  }, [references.length]);
 
   const onFile = useCallback((file: File | undefined) => {
     if (!file) return;
@@ -61,7 +78,7 @@ export default function Home() {
       const res = await fetch("/api/inspect", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ image, instruction }),
+        body: JSON.stringify({ image, instruction, references }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error ?? "Inspection failed.");
@@ -71,7 +88,7 @@ export default function Home() {
     } finally {
       setLoading(false);
     }
-  }, [image, instruction]);
+  }, [image, instruction, references]);
 
   const sendFeedback = useCallback(
     async (idx: number, decision: "confirm" | "reject", defect: Defect) => {
@@ -170,12 +187,68 @@ export default function Home() {
         </div>
       </section>
 
+      {/* Reference / few-shot samples */}
+      <section className="mt-4 rounded-2xl border border-neutral-800 bg-neutral-950/40 p-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-xs font-medium text-neutral-300">
+              Known-good samples <span className="text-neutral-600">(optional · few-shot)</span>
+            </h2>
+            <p className="mt-0.5 text-[11px] text-neutral-500">
+              Add 1–3 photos of a <span className="text-neutral-300">good</span> part. Specto compares against them and
+              cuts false alarms.
+            </p>
+          </div>
+          <span className="shrink-0 text-[11px] text-neutral-500">
+            {references.length}/{MAX_REFS}
+          </span>
+        </div>
+
+        <div className="mt-3 flex flex-wrap gap-2">
+          {references.map((ref, i) => (
+            <div key={i} className="group relative h-16 w-16 overflow-hidden rounded-lg border border-emerald-500/30">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={ref} alt={`reference ${i + 1}`} className="h-full w-full object-cover" />
+              <button
+                onClick={() => setReferences((r) => r.filter((_, j) => j !== i))}
+                className="absolute right-0.5 top-0.5 grid h-5 w-5 place-items-center rounded-full bg-black/70 text-xs text-white opacity-0 transition group-hover:opacity-100"
+                aria-label="Remove reference"
+              >
+                ✕
+              </button>
+              <span className="absolute bottom-0 left-0 right-0 bg-emerald-500/80 text-center text-[9px] font-semibold text-black">
+                GOOD
+              </span>
+            </div>
+          ))}
+          {references.length < MAX_REFS && (
+            <button
+              onClick={() => refFileRef.current?.click()}
+              className="grid h-16 w-16 place-items-center rounded-lg border border-dashed border-neutral-700 text-neutral-500 transition hover:border-neutral-500 hover:text-neutral-300"
+            >
+              <span className="text-xl leading-none">+</span>
+            </button>
+          )}
+        </div>
+        <input
+          ref={refFileRef}
+          type="file"
+          accept="image/*"
+          multiple
+          className="hidden"
+          onChange={(e) => {
+            onRefFiles(e.target.files);
+            e.target.value = "";
+          }}
+        />
+      </section>
+
       <button
         onClick={inspect}
         disabled={!image || loading}
         className="mt-5 w-full rounded-xl bg-white py-3 text-sm font-semibold text-black transition enabled:hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-40"
       >
-        {loading ? "Inspecting…" : "Inspect"}
+        {loading ? "Inspecting…" : references.length > 0 ? `Inspect against ${references.length} good sample${references.length === 1 ? "" : "s"}` : "Inspect"}
       </button>
 
       {error && (
@@ -190,7 +263,14 @@ export default function Home() {
               {VERDICT_STYLE[result.verdict].label}
             </span>
             <span className="text-[11px] text-neutral-500">
-              {result.defects.length} finding{result.defects.length === 1 ? "" : "s"} · {result.latencyMs} ms · {result.model}
+              {result.referenceCount > 0 ? (
+                <span className="mr-1 rounded bg-emerald-500/15 px-1.5 py-0.5 font-medium text-emerald-300">
+                  few-shot · {result.referenceCount} ref
+                </span>
+              ) : (
+                <span className="mr-1 rounded bg-neutral-800 px-1.5 py-0.5 font-medium text-neutral-400">zero-shot</span>
+              )}
+              {result.defects.length} finding{result.defects.length === 1 ? "" : "s"} · {result.latencyMs} ms
             </span>
           </div>
           {result.summary && <p className="mt-3 text-sm text-neutral-300">{result.summary}</p>}
