@@ -254,7 +254,7 @@ export default function Home() {
 
         {/* Fine-tune readiness: the self-improvement flywheel, made visible. */}
         {activeStat && activeStat.confirmed > 0 && stats && (
-          <TrainReadiness stat={activeStat} threshold={stats.threshold} />
+          <TrainReadiness stat={activeStat} threshold={stats.threshold} referenceCount={references.length} />
         )}
       </section>
 
@@ -476,9 +476,50 @@ export default function Home() {
  * a profile accrues labeled examples; once it crosses the threshold it has earned
  * enough signal to graduate from zero/few-shot to a tuned detector.
  */
-function TrainReadiness({ stat, threshold }: { stat: ProfileStats; threshold: number }) {
+function TrainReadiness({
+  stat,
+  threshold,
+  referenceCount,
+}: {
+  stat: ProfileStats;
+  threshold: number;
+  referenceCount: number;
+}) {
   const pct = Math.min(100, Math.round((stat.confirmed / threshold) * 100));
   const ready = stat.trainReady;
+  const [exporting, setExporting] = useState(false);
+
+  const exportTrainingSet = useCallback(async () => {
+    setExporting(true);
+    try {
+      const res = await fetch("/api/training/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          profileId: stat.profileId,
+          profileName: stat.profileName,
+          referenceCount,
+        }),
+      });
+      if (!res.ok) return;
+      const blob = await res.blob();
+      const disposition = res.headers.get("Content-Disposition") ?? "";
+      const match = /filename="([^"]+)"/.exec(disposition);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = match?.[1] ?? "specto-trainingset.json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      /* best-effort download */
+    } finally {
+      setExporting(false);
+    }
+  }, [stat.profileId, stat.profileName, referenceCount]);
+
   return (
     <div
       className={`mt-3 rounded-xl border p-3 ${
@@ -514,6 +555,17 @@ function TrainReadiness({ stat, threshold }: { stat: ProfileStats; threshold: nu
           </>
         )}
       </p>
+      <button
+        onClick={exportTrainingSet}
+        disabled={exporting}
+        className={`mt-2.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition disabled:opacity-50 ${
+          ready
+            ? "border-emerald-500/50 text-emerald-300 hover:bg-emerald-500/10"
+            : "border-neutral-800 text-neutral-400 hover:border-neutral-600 hover:text-neutral-200"
+        }`}
+      >
+        {exporting ? "Exporting…" : "↓ Export labeled training set"}
+      </button>
     </div>
   );
 }

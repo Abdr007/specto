@@ -83,3 +83,38 @@ export interface FeedbackStatsResponse {
   threshold: number;
   profiles: ProfileStats[];
 }
+
+/** One labeled sample in an exported training set. */
+export interface TrainingSample {
+  /** "positive" = confirmed real defect; "negative" = rejected false alarm (hard negative). */
+  kind: "positive" | "negative";
+  label: string;
+  type: string;
+  bbox?: BBox;
+  ts: string;
+}
+
+/**
+ * A per-profile labeled dataset, ready to hand to a training job. Reference "good"
+ * images are supplied by the client (they live in localStorage), so the export route
+ * accepts them and folds them in as the normal/OK class.
+ */
+export interface TrainingSet {
+  profileId: string | null;
+  profileName: string | null;
+  exportedAt: string;
+  /** Per-defect-type counts of confirmed positives. */
+  labelCounts: Record<string, number>;
+  positives: TrainingSample[];
+  negatives: TrainingSample[];
+  /** Count of known-good reference images folded in as the normal class (from the profile). */
+  referenceCount: number;
+  /** A human/agent-readable note on whether this set is ready to train and what it lacks. */
+  readiness: {
+    trainReady: boolean;
+    threshold: number;
+    positives: number;
+    distinctTypes: number;
+    warnings: string[];
+  };
+}

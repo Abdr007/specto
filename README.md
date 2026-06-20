@@ -54,7 +54,21 @@ data/                   # feedback.jsonl (gitignored)
 - [x] Reference mode: upload 1–3 "good" samples → few-shot comparison for higher precision.
 - [x] Inspection profiles: save an instruction + good samples as a named part type; one click reconfigures the line (the high-mix/low-volume wedge). Stored in `localStorage` (`lib/profiles.ts`); corrections in `feedback.jsonl` are tagged with `profileId`/`profileName` so they group per part type — the unit a future fine-tune trains on.
 - [x] Fine-tune readiness trigger: `GET /api/feedback/stats` aggregates `feedback.jsonl` per profile; the UI shows a live "N/threshold confirmed → Ready to fine-tune" progress bar. The flywheel is now visible — a profile graduates from zero/few-shot to a tuned detector once it crosses the threshold (default 10 confirmed).
-- [ ] Wire an actual fine-tune job to the readiness trigger (export per-profile labeled set → train → swap detector).
+- [x] Labeled training-set export: `POST /api/training/export` assembles a per-profile dataset (`lib/training.ts`) — confirmed defects as positives (with bbox), rejected false-alarms as **hard negatives**, known-good refs folded in as the normal class — and downloads it as JSON with readiness warnings. The bridge from "ready to train" to an actual training run.
+- [ ] Run the fine-tune: feed the exported set to a training job and hot-swap the tuned detector behind `lib/inspect.ts`.
 - [ ] Swap detector core to OpenCLIP + SAM2 (license-clean, better localization).
 - [ ] Multi-image / batch + live camera stream.
 - [ ] Server-backed profiles + tolerances (promote `lib/profiles.ts` from localStorage to a table).
+
+## Competitive landscape (why this design wins)
+
+Full matrix in `COMPETITORS.md`. Where Specto fits:
+
+- **Incumbents (Cognex, Keyence):** hardware via integrators; smart cameras $8k–15k + $20k–150k integration. Few-shot "edge learning" exists (5–10 imgs) but setup is per-application and engineer-led.
+- **AI-software players (Landing AI, Elementary, Matroid, Eigen, Averroes, Overview, Robovision):** enterprise/quote-gated, mostly still **train-per-defect** (~20–40 imgs/class). Only Landing AI's VisionAgent pushes true zero-shot — but not as a turnkey QC product.
+- **Good-images-only anomaly players (Neurala, Inspekto, Instrumental):** sidestep the rare-defect problem. Inspekto (→ Siemens, 2024) and DarwinAI (→ Apple, 2024) validated the category but left the independent market.
+- **Newest VLM/foundation wave (2024–2026): Allus AI, Bucket Robotics, ZetaMotion** — closest to Specto's thesis (NL defect specs, few/zero training, synthetic data).
+
+**Accuracy reality that drives the design:** trained models ~99% on MVTec-AD; zero-shot CLIP ~91–92%; general VLMs (GPT-4o) ~75% on MMAD. **One** good reference image lifts pixel-localization ~85% → ~95%. So Specto is **few-shot-by-default**, uses the VLM only for the "explain why" layer, and treats zero-shot as day-one onboarding that **graduates to a tuned per-profile model** via the captured-corrections flywheel above.
+
+**The wedge no incumbent owns:** zero-training day-one value + self-serve + reconfigure-by-prompt for high-mix lines + software-only (BYO camera).

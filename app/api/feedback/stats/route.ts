@@ -1,16 +1,9 @@
 import { NextResponse } from "next/server";
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-import type { FeedbackRecord, FeedbackStatsResponse, ProfileStats } from "@/lib/types";
+import { readFeedback, bucketKey } from "@/lib/feedback-store";
+import { TRAIN_READY_THRESHOLD } from "@/lib/training";
+import type { FeedbackStatsResponse, ProfileStats } from "@/lib/types";
 
 export const runtime = "nodejs";
-
-// The fine-tune trigger. Once a profile accumulates this many CONFIRMED corrections,
-// it has earned enough real labels to graduate from zero/few-shot to a tuned detector.
-// Kept small for the MVP so the flywheel is visible in a demo; tune up for production.
-const TRAIN_READY_THRESHOLD = 10;
-
-const LOG_FILE = path.join(process.cwd(), "data", "feedback.jsonl");
 
 interface Bucket {
   profileId: string | null;
@@ -21,28 +14,11 @@ interface Bucket {
 }
 
 export async function GET() {
-  let raw = "";
-  try {
-    raw = await readFile(LOG_FILE, "utf8");
-  } catch {
-    // No feedback captured yet — that's a valid empty state, not an error.
-    const empty: FeedbackStatsResponse = { threshold: TRAIN_READY_THRESHOLD, profiles: [] };
-    return NextResponse.json(empty);
-  }
+  const records = await readFeedback();
 
   const buckets = new Map<string, Bucket>();
-  for (const line of raw.split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    let rec: FeedbackRecord;
-    try {
-      rec = JSON.parse(trimmed) as FeedbackRecord;
-    } catch {
-      continue; // skip a malformed line rather than failing the whole request
-    }
-    if (rec.decision !== "confirm" && rec.decision !== "reject") continue;
-
-    const key = rec.profileId ?? "__unassigned__";
+  for (const rec of records) {
+    const key = bucketKey(rec);
     let b = buckets.get(key);
     if (!b) {
       b = {
