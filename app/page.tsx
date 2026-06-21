@@ -16,6 +16,7 @@ import {
   markProfileUsed,
   type InspectionProfile,
 } from "@/lib/profiles";
+import { downscaleImage } from "@/lib/downscale";
 
 const SEVERITY_COLOR: Record<Severity, string> = {
   low: "#3b82f6",
@@ -117,27 +118,31 @@ export default function Home() {
     Array.from(files)
       .filter((f) => f.type.startsWith("image/"))
       .slice(0, slots)
-      .forEach((file) => {
-        const reader = new FileReader();
-        reader.onload = () => setReferences((r) => (r.length >= MAX_REFS ? r : [...r, reader.result as string]));
-        reader.readAsDataURL(file);
+      .forEach(async (file) => {
+        try {
+          const dataUrl = await downscaleImage(file);
+          setReferences((r) => (r.length >= MAX_REFS ? r : [...r, dataUrl]));
+        } catch {
+          setError("Couldn't read one of the reference images.");
+        }
       });
   }, [references.length]);
 
-  const onFile = useCallback((file: File | undefined) => {
+  const onFile = useCallback(async (file: File | undefined) => {
     if (!file) return;
     if (!file.type.startsWith("image/")) {
       setError("Please choose an image file.");
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      setImage(reader.result as string);
+    try {
+      const dataUrl = await downscaleImage(file);
+      setImage(dataUrl);
       setResult(null);
       setFeedback({});
       setError(null);
-    };
-    reader.readAsDataURL(file);
+    } catch {
+      setError("Couldn't read that image. Try another file.");
+    }
   }, []);
 
   const inspect = useCallback(async () => {

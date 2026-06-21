@@ -1,7 +1,19 @@
 import Anthropic from "@anthropic-ai/sdk";
-import type { Defect, InspectionResult, Severity, Verdict } from "./types";
+import type { InspectionResult } from "./types";
+import { postProcessDefects, reconcileVerdict } from "./postprocess";
 
 const DEFAULT_MODEL = process.env.SPECTO_MODEL || "claude-sonnet-4-6";
+
+// Reliability knobs. The SDK retries transient HTTP errors (429/5xx) on its own;
+// we add an outer retry for the rare case where the model returns no tool call.
+const SDK_MAX_RETRIES = 3;
+const REQUEST_TIMEOUT_MS = 55_000; // under the API route's 60s maxDuration
+const TOOL_RETRIES = 2;
+const MAX_TOKENS = 4096;
+
+// Per-image guard. Images should be downscaled client-side; this is the backstop
+// that keeps a malformed/huge payload from hitting the model API. ~6MB decoded.
+const MAX_IMAGE_B64_CHARS = 8_200_000;
 
 const SYSTEM_PROMPT_ZERO_SHOT = `You are Specto, an expert visual quality-control inspector for manufacturing and field inspection.
 
@@ -85,34 +97,13 @@ function parseDataUrl(dataUrl: string): { mediaType: string; data: string } {
   return { mediaType: match[1], data: match[2] };
 }
 
-function clamp01(n: unknown): number {
-  const x = typeof n === "number" && Number.isFinite(n) ? n : 0;
-  return Math.min(1, Math.max(0, x));
-}
-
-function normalizeDefect(raw: any): Defect {
-  const bbox = raw?.bbox ?? {};
-  return {
-    label: String(raw?.label ?? "Defect"),
-    type: String(raw?.type ?? "unknown"),
-    severity: (["low", "medium", "high", "critical"].includes(raw?.severity) ? raw.severity : "medium") as Severity,
-    confidence: clamp01(raw?.confidence),
-    reasoning: String(raw?.reasoning ?? ""),
-    bbox: {
-      x: clamp01(bbox.x),
-      y: clamp01(bbox.y),
-      width: clamp01(bbox.width),
-      height: clamp01(bbox.height),
-    },
-  };
-}
-
 const ALLOWED_MEDIA = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const MAX_REFERENCES = 3;
 
 /** Validate a data URL and return an Anthropic image content block, or null if unusable. */
 function toImageBlock(dataUrl: string) {
   try {
+    if (typeof dataUrl !== "string" || dataUrl.length > MAX_IMAGE_B64_CHARS) return null;
     const { mediaType, data } = parseDataUrl(dataUrl);
     if (!ALLOWED_MEDIA.includes(mediaType)) return null;
     return { type: "image" as const, source: { type: "base64" as const, media_type: mediaType as any, data } };
@@ -140,7 +131,7 @@ export async function runInspection(
     .map(toImageBlock)
     .filter((b): b is NonNullable<typeof b> => b !== null);
 
-  const client = new Anthropic({ apiKey });
+  const client = new Anthropic({ apiKey, maxRetries: SDK_MAX_RETRIES, timeout: REQUEST_TIMEOUT_MS });
   const started = Date.now();
 
   // Compose: [ref 1 label, ref 1] ... then query label + query + instruction.
@@ -156,34 +147,60 @@ export async function runInspection(
   content.push(queryBlock);
   content.push({
     type: "text",
-    text: `Inspection instruction:\n${instruction.trim() || "Inspect this part for any visible manufacturing or surface defects."}`,
+    text: `Inspection instruction:\n${instruction.trim() || "Inspect this image for any visible defects, damage, or anomalies."}`,
   });
 
-  const message = await client.messages.create({
-    model: DEFAULT_MODEL,
-    max_tokens: 2048,
-    temperature: 0,
-    system: buildSystemPrompt(refBlocks.length > 0),
-    tools: [TOOL],
-    tool_choice: { type: "tool", name: "report_inspection" },
-    messages: [{ role: "user", content }],
-  });
-
-  const toolUse = message.content.find((b) => b.type === "tool_use");
-  if (!toolUse || toolUse.type !== "tool_use") {
-    throw new Error("Model did not return a structured inspection result.");
+  // Outer retry: the SDK already retries transient HTTP failures, but a response
+  // that omits the forced tool call (rare) needs a fresh request, not an HTTP retry.
+  let input: any = null;
+  let truncated = false;
+  let lastErr: unknown = null;
+  for (let attempt = 0; attempt < TOOL_RETRIES; attempt++) {
+    try {
+      const message = await client.messages.create({
+        model: DEFAULT_MODEL,
+        max_tokens: MAX_TOKENS,
+        temperature: 0,
+        system: buildSystemPrompt(refBlocks.length > 0),
+        tools: [TOOL],
+        tool_choice: { type: "tool", name: "report_inspection" },
+        messages: [{ role: "user", content }],
+      });
+      truncated = message.stop_reason === "max_tokens";
+      const toolUse = message.content.find((b) => b.type === "tool_use");
+      if (toolUse && toolUse.type === "tool_use") {
+        input = toolUse.input;
+        break;
+      }
+    } catch (err) {
+      lastErr = err;
+    }
   }
 
-  const input = toolUse.input as any;
-  const defects: Defect[] = Array.isArray(input?.defects) ? input.defects.map(normalizeDefect) : [];
-  const verdict: Verdict = ["pass", "fail", "uncertain"].includes(input?.verdict) ? input.verdict : "uncertain";
+  if (input == null) {
+    throw new Error(
+      lastErr instanceof Error
+        ? `Inspection failed: ${lastErr.message}`
+        : "Model did not return a structured inspection result after retries."
+    );
+  }
+
+  // Clean the raw output: clamp boxes in-frame, drop zero-area boxes, dedupe
+  // overlapping detections, and force the verdict to agree with the defect list.
+  const defects = postProcessDefects(input?.defects);
+  const verdict = reconcileVerdict(input?.verdict, defects);
+  let summary = String(input?.summary ?? "");
+  if (truncated) summary += " (note: result may be truncated — re-run for the full list)";
 
   return {
     verdict,
-    summary: String(input?.summary ?? ""),
+    summary,
     defects,
     model: DEFAULT_MODEL,
     latencyMs: Date.now() - started,
     referenceCount: refBlocks.length,
   };
 }
+
+// Re-exported so the API route and tests can validate without duplicating the regex.
+export { parseDataUrl };
