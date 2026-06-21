@@ -34,6 +34,21 @@ npm run dev                     # http://localhost:3000
 
 Optional: set `SPECTO_MODEL` in `.env.local` (default `claude-sonnet-4-6`).
 
+### Verify
+
+```bash
+npm run typecheck   # tsc, clean
+npm run build       # next build, green
+npm test            # 13 unit tests on the output post-processing
+```
+
+## Reliability (battle-tested)
+
+The pipeline is hardened against noisy model output and flaky calls:
+- **Client-side normalization** (`lib/downscale.ts`) — every image is resized to ≤1568px and re-encoded as EXIF-correct JPEG before upload (phone photos upright, smaller payloads, within API limits).
+- **Resilient calls** (`lib/inspect.ts`) — SDK auto-retries on 429/5xx, 55s timeout, an outer retry if the model omits the tool call, and a truncation flag on `max_tokens`.
+- **Trustworthy output** (`lib/postprocess.ts`, fully unit-tested) — bounding boxes clamped in-frame, zero-area boxes dropped, duplicate detections removed via IoU (greedy NMS), and the verdict reconciled so it can't contradict the defect list.
+
 ## How it works
 
 1. **Upload / snap** an image (`app/page.tsx`).
