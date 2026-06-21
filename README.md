@@ -1,6 +1,33 @@
-# Specto — inspect anything, instantly
+<div align="center">
 
-Upload **any** image — a manufactured part, a solar panel, a shipping box, produce, a damaged car for an insurance claim — describe in plain English what "good" looks like, and Specto localizes the problems with bounding boxes **and explains why**. No training, no labeling, no setup, no hardware.
+# 🔍 Specto
+
+### Inspect anything, instantly.
+
+**Upload any image. Describe what "good" looks like in plain English. Get the problems localized and explained — in seconds, with no training, no labeling, no setup, no hardware.**
+
+A manufactured part · a solar panel · a shipping box · produce · a damaged car for an insurance claim — Specto draws a box around what's wrong and tells you *why*.
+
+![Next.js](https://img.shields.io/badge/Next.js-15-000000?logo=next.js)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
+![Tailwind](https://img.shields.io/badge/Tailwind-3-06B6D4?logo=tailwindcss&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-13%20passing-3FB950)
+![License](https://img.shields.io/badge/license-MIT-blue)
+
+</div>
+
+---
+
+## ✨ What it does
+
+| | |
+|---|---|
+| 🗣️ **Talk to it** | Describe the inspection in plain English — no rules, no config, no model training. |
+| 🎯 **Localizes + explains** | Bounding boxes on the exact problem, each with a plain-English reason and severity. |
+| 🌍 **Cross-domain** | One tool for manufacturing, field/asset, logistics, insurance, agriculture, pharma, documents. |
+| 📸 **Few-shot mode** | Add 1–3 "known-good" photos and it compares against them — false alarms drop sharply. |
+| 🔁 **Self-improving** | Every ✓/✗ correction is captured per use-case, building the dataset that graduates it to a tuned model. |
+| 📱 **Phone-first** | Images auto-normalized (resize + EXIF) client-side. Snap and go. |
 
 ## Positioning: broad, cross-domain, self-serve
 
@@ -61,14 +88,22 @@ The pipeline is hardened against noisy model output and flaky calls:
 
 ```
 app/
-  page.tsx              # the whole UI: upload, instruction, overlay, feedback
-  layout.tsx, globals.css
-  api/inspect/route.ts  # runs the inspection
-  api/feedback/route.ts # captures corrections (learning-loop seed)
+  page.tsx                      # the whole UI: upload, instruction, overlay, feedback, profiles
+  layout.tsx · globals.css
+  api/inspect/route.ts          # runs an inspection
+  api/feedback/route.ts         # captures ✓/✗ corrections (learning-loop seed)
+  api/feedback/stats/route.ts   # per-profile fine-tune readiness aggregation
+  api/training/export/route.ts  # assembles a labeled training set for a profile
 lib/
-  inspect.ts            # VLM call + structured-output parsing  ← swap detector here
-  types.ts              # shared types
-data/                   # feedback.jsonl (gitignored)
+  inspect.ts                    # VLM call + retries/timeout  ← swap the detector here
+  postprocess.ts                # output cleanup: clamp / dedupe / verdict reconcile (unit-tested)
+  downscale.ts                  # client-side resize + EXIF-correct re-encode
+  profiles.ts                   # saved per-part-type inspection profiles (localStorage)
+  training.ts                   # build labeled dataset from corrections
+  feedback-store.ts             # shared JSONL reader
+  types.ts                      # shared types
+test/                           # node:test unit tests (npm test)
+data/                           # feedback.jsonl (gitignored)
 ```
 
 ## Next steps (post-MVP)
@@ -94,3 +129,7 @@ Full matrix in `COMPETITORS.md`. Where Specto fits:
 **Accuracy reality that drives the design:** trained models ~99% on MVTec-AD; zero-shot CLIP ~91–92%; general VLMs (GPT-4o) ~75% on MMAD. **One** good reference image lifts pixel-localization ~85% → ~95%. So Specto is **few-shot-by-default**, uses the VLM only for the "explain why" layer, and treats zero-shot as day-one onboarding that **graduates to a tuned per-profile model** via the captured-corrections flywheel above.
 
 **The wedge no incumbent owns:** zero-training day-one value + self-serve + reconfigure-by-prompt for high-mix lines + software-only (BYO camera).
+
+## License
+
+MIT — see [LICENSE](LICENSE).
