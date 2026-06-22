@@ -35,6 +35,8 @@ export interface InspectionResult {
   latencyMs: number;
   /** Number of known-good reference images used (0 = pure zero-shot). */
   referenceCount: number;
+  /** Which detector produced this result — surfaced so the UI can show the source. */
+  backend?: "vlm" | "trained";
   /**
    * Server-assigned id of the persisted InspectionRecord this result came from.
    * The client echoes it back on each correction so feedback links to the exact

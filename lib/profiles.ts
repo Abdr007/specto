@@ -20,6 +20,8 @@ export interface InspectionProfile {
   updatedAt: string;
   /** Lightweight usage counter so the most-used profiles can surface first. */
   runCount: number;
+  /** Id of the trained model this profile routes through, if it has graduated. */
+  activeModelId?: string | null;
 }
 
 async function readJson(res: Response): Promise<any> {

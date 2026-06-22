@@ -348,12 +348,8 @@ export function insertModel(m: ModelRecord, ownerKey: string = DEFAULT_OWNER): v
     );
 }
 
-export function selectModels(profileId: string, ownerKey: string = DEFAULT_OWNER): ModelRecord[] {
-  return (
-    getDb()
-      .prepare("SELECT * FROM models WHERE profile_id = ? AND owner_key = ? ORDER BY trained_at DESC")
-      .all(profileId, ownerKey) as any[]
-  ).map((r) => ({
+function rowToModel(r: any): ModelRecord {
+  return {
     id: r.id,
     profileId: r.profile_id,
     family: r.family,
@@ -361,5 +357,18 @@ export function selectModels(profileId: string, ownerKey: string = DEFAULT_OWNER
     metrics: r.metrics_json ? JSON.parse(r.metrics_json) : undefined,
     trainedAt: r.trained_at,
     trainingSetSize: r.training_set_size,
-  }));
+  };
+}
+
+export function getModel(id: string, ownerKey: string = DEFAULT_OWNER): ModelRecord | null {
+  const row = getDb().prepare("SELECT * FROM models WHERE id = ? AND owner_key = ?").get(id, ownerKey) as any;
+  return row ? rowToModel(row) : null;
+}
+
+export function selectModels(profileId: string, ownerKey: string = DEFAULT_OWNER): ModelRecord[] {
+  return (
+    getDb()
+      .prepare("SELECT * FROM models WHERE profile_id = ? AND owner_key = ? ORDER BY trained_at DESC")
+      .all(profileId, ownerKey) as any[]
+  ).map(rowToModel);
 }

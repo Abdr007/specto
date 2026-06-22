@@ -22,6 +22,8 @@ export interface FitResult {
 export interface SidecarPrediction {
   score: number;
   verdict: "pass" | "fail";
+  /** 0..1 distance from the decision boundary; low → router should fall back to the VLM. */
+  confidence: number;
   defects: Defect[];
 }
 
@@ -78,6 +80,7 @@ export async function predictWithModel(
   return {
     score: Number(data?.score ?? 0),
     verdict: data?.verdict === "fail" ? "fail" : "pass",
+    confidence: Number(data?.confidence ?? 1),
     defects: postProcessDefects(data?.defects),
   };
 }

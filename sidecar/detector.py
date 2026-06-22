@@ -185,6 +185,10 @@ class FallbackDetector:
         ps = self._patch_scores(feats, model.bank)
         score = float(ps.max())
         verdict = "fail" if score > model.img_thresh else "pass"
+        # Calibrated 0..1 confidence = how far the score sits from the decision
+        # boundary. Near the threshold → low, so the Next router can fall back to
+        # the VLM for an explained second opinion.
+        confidence = float(min(1.0, abs(score - model.img_thresh) / (model.img_thresh + 1e-6)))
 
         defects = []
         grid = ps.reshape(_GRID, _GRID)
@@ -204,7 +208,7 @@ class FallbackDetector:
                         "width": round(w / _GRID, 4), "height": round(h / _GRID, 4),
                     },
                 })
-        return {"score": round(score, 4), "verdict": verdict, "defects": defects}
+        return {"score": round(score, 4), "verdict": verdict, "confidence": round(confidence, 3), "defects": defects}
 
     @staticmethod
     def load(model_id: str) -> _FallbackModel:

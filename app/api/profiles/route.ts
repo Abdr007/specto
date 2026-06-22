@@ -34,6 +34,7 @@ function toProfile(r: ProfileRow) {
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
     runCount: r.runCount,
+    activeModelId: r.activeModelId,
   };
 }
 

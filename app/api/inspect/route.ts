@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
-import { runInspection } from "@/lib/inspect";
+import { inspectRouted } from "@/lib/inspect";
 import { putImageFromDataUrl } from "@/lib/store/blob";
 import { appendInspection } from "@/lib/inspections";
+import { getProfile, getModel } from "@/lib/store/db";
 import { getOwnerKey } from "@/lib/tenant";
 import type { InspectRequest, InspectionRecord, InspectionResult } from "@/lib/types";
 
@@ -17,7 +18,9 @@ export const maxDuration = 60;
 async function captureInspection(
   image: string,
   result: InspectionResult,
-  body: InspectRequest
+  body: InspectRequest,
+  backend: "vlm" | "trained",
+  ownerKey: string
 ): Promise<string | undefined> {
   try {
     const imageRef = await putImageFromDataUrl(image);
@@ -28,10 +31,10 @@ async function captureInspection(
       imageRef,
       instruction: body.instruction ?? "",
       result,
-      backend: "vlm",
+      backend,
       createdAt: new Date().toISOString(),
     };
-    await appendInspection(record, await getOwnerKey());
+    await appendInspection(record, ownerKey);
     return record.id;
   } catch {
     return undefined;
@@ -51,10 +54,32 @@ export async function POST(req: Request) {
   }
 
   try {
+    const owner = await getOwnerKey();
     const references = Array.isArray(body.references) ? body.references : [];
-    const result = await runInspection(body.image, body.instruction ?? "", references);
-    const inspectionId = await captureInspection(body.image, result, body);
-    return NextResponse.json({ ...result, inspectionId });
+
+    // Route through the profile's trained model when it has one (Phase 4).
+    let modelId: string | null = null;
+    let family = "auto";
+    if (body.profileId) {
+      const profile = getProfile(body.profileId, owner);
+      if (profile?.activeModelId) {
+        const model = getModel(profile.activeModelId, owner);
+        if (model && model.status === "ready") {
+          modelId = model.id;
+          family = model.family;
+        }
+      }
+    }
+
+    const { result, backend } = await inspectRouted({
+      image: body.image,
+      instruction: body.instruction ?? "",
+      references,
+      modelId,
+      family,
+    });
+    const inspectionId = await captureInspection(body.image, result, body, backend, owner);
+    return NextResponse.json({ ...result, backend, inspectionId });
   } catch (err: any) {
     const msg = err?.message ?? "Inspection failed.";
     const status = /ANTHROPIC_API_KEY/.test(msg) ? 500 : 400;

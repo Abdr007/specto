@@ -258,6 +258,14 @@ export default function Home() {
                         {p.references.length} ref
                       </span>
                     )}
+                    {p.activeModelId && (
+                      <span
+                        title="Graduated — inspections run on this profile's trained model"
+                        className="rounded bg-violet-500/15 px-1 text-[9px] font-semibold text-violet-300"
+                      >
+                        ● model
+                      </span>
+                    )}
                     {p.runCount > 0 && <span className="text-neutral-600">·{p.runCount}</span>}
                   </button>
                   <button
@@ -418,7 +426,9 @@ export default function Home() {
               {VERDICT_STYLE[result.verdict].label}
             </span>
             <span className="text-[11px] text-neutral-500">
-              {result.referenceCount > 0 ? (
+              {result.backend === "trained" ? (
+                <span className="mr-1 rounded bg-violet-500/15 px-1.5 py-0.5 font-medium text-violet-300">trained model</span>
+              ) : result.referenceCount > 0 ? (
                 <span className="mr-1 rounded bg-emerald-500/15 px-1.5 py-0.5 font-medium text-emerald-300">
                   few-shot · {result.referenceCount} ref
                 </span>

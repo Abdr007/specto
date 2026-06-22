@@ -98,7 +98,13 @@ class PatchCoreDetector:
                     "reasoning": "PatchCore: region distant from the normal feature memory bank.",
                     "bbox": {"x": x, "y": y, "width": w, "height": h},
                 })
-        return {"score": round(score, 4), "verdict": "fail" if is_anomalous else "pass", "defects": defects}
+        confidence = float(min(1.0, abs(score - 0.5) * 2.0))  # distance from the 0.5 boundary
+        return {
+            "score": round(score, 4),
+            "verdict": "fail" if is_anomalous else "pass",
+            "confidence": round(confidence, 3),
+            "defects": defects,
+        }
 
 
 def _boxes_from_anomaly_map(result) -> list[tuple[float, float, float, float]]:

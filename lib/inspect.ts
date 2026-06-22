@@ -1,6 +1,12 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { InspectionResult } from "./types";
 import { postProcessDefects, reconcileVerdict } from "./postprocess";
+import { predictWithModel, type SidecarPrediction } from "./trainer-client";
+import { resolveImageBase64 } from "./store/blob";
+
+// Below this trained-model confidence (distance from the decision boundary) we fall
+// back to the VLM for an explained second opinion instead of trusting a borderline call.
+const TRAINED_TRUST = Number(process.env.SPECTO_TRAINED_TRUST || 0.15);
 
 const DEFAULT_MODEL = process.env.SPECTO_MODEL || "claude-sonnet-4-6";
 
@@ -200,6 +206,61 @@ export async function runInspection(
     latencyMs: Date.now() - started,
     referenceCount: refBlocks.length,
   };
+}
+
+/** Map a trained-model prediction onto the shared InspectionResult contract. */
+export function trainedToResult(
+  pred: SidecarPrediction,
+  family: string,
+  latencyMs: number
+): InspectionResult {
+  const verdict = reconcileVerdict(pred.verdict, pred.defects);
+  const summary =
+    verdict === "fail"
+      ? `${pred.defects.length} anomaly region${pred.defects.length === 1 ? "" : "s"} flagged by the trained model.`
+      : "No anomalies — consistent with the learned-good model.";
+  return {
+    verdict,
+    summary,
+    defects: pred.defects,
+    model: `trained:${family}`,
+    latencyMs,
+    referenceCount: 0,
+  };
+}
+
+/**
+ * Route an inspection to the right detector. If the profile has a ready model we
+ * try it first; a confident trained call is returned directly (fast, ~$0, no API
+ * key). On a borderline call (confidence < TRAINED_TRUST) or any sidecar error we
+ * fall back to the VLM, which also supplies the richer explanation the trained
+ * model can't. With no model, this is exactly today's VLM path.
+ */
+export async function inspectRouted(args: {
+  image: string;
+  instruction: string;
+  references?: string[];
+  modelId?: string | null;
+  family?: string;
+}): Promise<{ result: InspectionResult; backend: "vlm" | "trained" }> {
+  const { image, instruction, references = [], modelId, family = "auto" } = args;
+
+  if (modelId) {
+    try {
+      const { base64 } = await resolveImageBase64(image);
+      const started = Date.now();
+      const pred = await predictWithModel(modelId, base64, family);
+      if (pred.confidence >= TRAINED_TRUST) {
+        return { result: trainedToResult(pred, family, Date.now() - started), backend: "trained" };
+      }
+      // Borderline → fall through to the VLM for an explained second opinion.
+    } catch {
+      // Sidecar unreachable / predict error → VLM fallback keeps inspection working.
+    }
+  }
+
+  const result = await runInspection(image, instruction, references);
+  return { result, backend: "vlm" };
 }
 
 // Re-exported so the API route and tests can validate without duplicating the regex.

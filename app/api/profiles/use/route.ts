@@ -28,6 +28,7 @@ export async function POST(req: Request) {
       createdAt: r.createdAt,
       updatedAt: r.updatedAt,
       runCount: r.runCount,
+      activeModelId: r.activeModelId,
     })),
   });
 }
