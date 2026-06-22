@@ -327,6 +327,21 @@ export async function deleteSession(token: string): Promise<void> {
   await query("DELETE FROM sessions WHERE token = ?", [token]);
 }
 
+// ─── Account / data deletion (GDPR) ──────────────────────────────────────────
+
+/** Delete all owner-scoped data (caller deletes the blobs first via image refs). */
+export async function deleteAllForOwner(ownerKey: string): Promise<void> {
+  for (const table of ["inspections", "corrections", "profiles", "models", "usage_counters"] as const) {
+    await query(`DELETE FROM ${table} WHERE owner_key = ?`, [ownerKey]);
+  }
+}
+
+/** Delete the user account and its sessions. */
+export async function deleteUserCascade(userId: string): Promise<void> {
+  await query("DELETE FROM sessions WHERE user_id = ?", [userId]);
+  await query("DELETE FROM users WHERE id = ?", [userId]);
+}
+
 // ─── Usage (daily quotas) ────────────────────────────────────────────────────
 
 export async function getUsage(ownerKey: string, ymd: string, action: string): Promise<number> {

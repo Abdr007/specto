@@ -650,12 +650,21 @@ function AuthBar() {
     window.location.reload();
   }, []);
 
+  const deleteAccount = useCallback(async () => {
+    if (!window.confirm("Delete your account and ALL your data (images, profiles, models)? This cannot be undone.")) return;
+    await fetch("/api/account", { method: "DELETE" });
+    window.location.reload();
+  }, []);
+
   if (email) {
     return (
       <div className="flex items-center gap-2 text-xs">
         <span className="text-neutral-400">{email}</span>
         <button onClick={logout} className="rounded-lg border border-neutral-800 px-2.5 py-1 text-neutral-300 hover:border-neutral-600">
           Sign out
+        </button>
+        <button onClick={deleteAccount} title="Delete account & all data" className="rounded-lg border border-neutral-800 px-2.5 py-1 text-neutral-500 hover:border-red-500/50 hover:text-red-400">
+          Delete
         </button>
       </div>
     );

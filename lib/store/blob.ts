@@ -4,7 +4,7 @@
 // MinIO via S3_ENDPOINT); otherwise the local filesystem (data/images/). The
 // key-based interface is identical for both, so callers don't change.
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile, unlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 
@@ -98,6 +98,18 @@ export async function getImage(key: string): Promise<{ data: Buffer; mediaType: 
   }
   const data = await readFile(path.join(IMAGES_DIR, safe));
   return { data, mediaType };
+}
+
+/** Delete one stored image (best-effort). Used by account/data deletion. */
+export async function deleteImage(key: string): Promise<void> {
+  const safe = safeKey(key);
+  if (S3_BUCKET) {
+    const { client, bucket, prefix } = await s3();
+    const { DeleteObjectCommand } = await import("@aws-sdk/client-s3");
+    await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: prefix + safe }));
+  } else {
+    await unlink(path.join(IMAGES_DIR, safe)).catch(() => {});
+  }
 }
 
 /**
