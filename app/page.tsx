@@ -152,10 +152,17 @@ export default function Home() {
     setResult(null);
     setFeedback({});
     try {
+      const active = profiles.find((p) => p.id === activeProfileId);
       const res = await fetch("/api/inspect", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ image, instruction, references }),
+        body: JSON.stringify({
+          image,
+          instruction,
+          references,
+          profileId: active?.id ?? null,
+          profileName: active?.name ?? null,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error ?? "Inspection failed.");
@@ -166,7 +173,7 @@ export default function Home() {
     } finally {
       setLoading(false);
     }
-  }, [image, instruction, references, activeProfileId]);
+  }, [image, instruction, references, activeProfileId, profiles]);
 
   const sendFeedback = useCallback(
     async (idx: number, decision: "confirm" | "reject", defect: Defect) => {
@@ -179,6 +186,8 @@ export default function Home() {
           body: JSON.stringify({
             instruction,
             decision,
+            inspectionId: result?.inspectionId,
+            defectIndex: idx,
             defectLabel: defect.label,
             defectType: defect.type,
             bbox: defect.bbox,
@@ -191,7 +200,7 @@ export default function Home() {
         /* non-blocking: the capture log is best-effort in the MVP */
       }
     },
-    [instruction, profiles, activeProfileId, refreshStats]
+    [instruction, profiles, activeProfileId, refreshStats, result]
   );
 
   // Learning-loop stats for the currently selected profile (or the unassigned bucket).

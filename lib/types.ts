@@ -35,6 +35,33 @@ export interface InspectionResult {
   latencyMs: number;
   /** Number of known-good reference images used (0 = pure zero-shot). */
   referenceCount: number;
+  /**
+   * Server-assigned id of the persisted InspectionRecord this result came from.
+   * The client echoes it back on each correction so feedback links to the exact
+   * pixels that were judged. Absent if pixel capture failed (best-effort).
+   */
+  inspectionId?: string;
+}
+
+/**
+ * A persisted inspection: the query pixels plus the result they produced. This is
+ * the missing half of the learning loop — corrections are worthless for training
+ * without the image they judged. The image itself is stored in the blob store and
+ * referenced by key (never inlined here).
+ */
+export interface InspectionRecord {
+  id: string;
+  /** Profile this inspection ran under, or null for the unassigned bucket. */
+  profileId: string | null;
+  profileName?: string | null;
+  /** Blob-store key for the query image (see lib/store/blob.ts). */
+  imageRef: string;
+  instruction: string;
+  /** The result that was returned to the operator. */
+  result: InspectionResult;
+  /** Which detector produced this — VLM today; "trained" once a profile graduates. */
+  backend: "vlm" | "trained";
+  createdAt: string;
 }
 
 export interface InspectRequest {
@@ -44,6 +71,9 @@ export interface InspectRequest {
   instruction: string;
   /** Optional 1–3 "known-good" reference images (data URLs) for few-shot comparison. */
   references?: string[];
+  /** Active inspection profile, so the persisted record buckets correctly (learning loop). */
+  profileId?: string | null;
+  profileName?: string | null;
 }
 
 /** One row of the learning-loop capture log (the seed of the self-improvement flywheel). */
@@ -52,6 +82,10 @@ export interface FeedbackRecord {
   instruction: string;
   /** Operator verdict on a specific defect or the whole inspection. */
   decision: "confirm" | "reject";
+  /** Links this correction back to the persisted InspectionRecord (and its pixels). */
+  inspectionId?: string;
+  /** Index of the corrected defect within the inspection's result.defects[]. */
+  defectIndex?: number;
   defectLabel?: string;
   defectType?: string;
   bbox?: BBox;

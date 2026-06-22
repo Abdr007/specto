@@ -27,6 +27,8 @@ export async function POST(req: Request) {
     ts: new Date().toISOString(),
     instruction: String(body.instruction ?? ""),
     decision: body.decision,
+    inspectionId: typeof body.inspectionId === "string" ? body.inspectionId : undefined,
+    defectIndex: Number.isInteger(body.defectIndex) ? body.defectIndex : undefined,
     defectLabel: body.defectLabel,
     defectType: body.defectType,
     bbox: body.bbox,
