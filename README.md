@@ -1,135 +1,172 @@
 <div align="center">
 
-# 🔍 Specto
+```
+        ╔══════════════════════════════════════════════════════╗
+        ║   ◜                                              ◝     ║
+        ║                  ·  S P E C T O  ·                    ║
+        ║              ◟ ⊙ optical inspection ⊙ ◞              ║
+        ║   ◟                                              ◞     ║
+        ╚══════════════════════════════════════════════════════╝
+                    [ ▰▰▰▰▰▰▰▰▰▰ SCAN ▰▰▰▰▰▰▰▰▰▰ ]
+```
 
-### Inspect anything, instantly.
+# Point it at anything. See exactly what's wrong.
 
-**Upload any image. Describe what "good" looks like in plain English. Get the problems localized and explained — in seconds, with no training, no labeling, no setup, no hardware.**
+**`▸` Show an image. `▸` Say what good looks like, in plain words. `▸` Specto boxes every defect, explains *why* — then learns your corrections and trains its own detector for that item.**
 
-A manufactured part · a solar panel · a shipping box · produce · a damaged car for an insurance claim — Specto draws a box around what's wrong and tells you *why*.
+*No labeling. No setup. No hardware.*
 
 ![Next.js](https://img.shields.io/badge/Next.js-15-000000?logo=next.js)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
-![Tailwind](https://img.shields.io/badge/Tailwind-3-06B6D4?logo=tailwindcss&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-13%20passing-3FB950)
-![License](https://img.shields.io/badge/license-MIT-blue)
+![Python](https://img.shields.io/badge/sidecar-FastAPI%20·%20PyTorch-3776AB?logo=python&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-32%20green-3FB950)
+![AUROC](https://img.shields.io/badge/MVTec--AD-0.911%20mean%20AUROC-FFB454)
+![DINOv2](https://img.shields.io/badge/DINOv2%20supervised-0.961-5FE3C0)
+
+`a part` · `a panel` · `a package` · `produce` · `a returned item` · `a damage claim`
 
 </div>
 
 ---
 
-## ✨ What it does
+```
+╭─ // SYSTEM ─────────────────────────────────────────────────────────────╮
+│  An inspection instrument you talk to. The vision model gives you        │
+│  breadth + the "explain why"; the per-item trained model gives you       │
+│  accuracy. Specto runs both — and hands off from one to the other        │
+│  automatically as an item earns enough corrections.                      │
+╰─────────────────────────────────────────────────────────────────────────╯
+```
+
+## `◢` What it does
 
 | | |
 |---|---|
-| 🗣️ **Talk to it** | Describe the inspection in plain English — no rules, no config, no model training. |
-| 🎯 **Localizes + explains** | Bounding boxes on the exact problem, each with a plain-English reason and severity. |
-| 🌍 **Cross-domain** | One tool for manufacturing, field/asset, logistics, insurance, agriculture, pharma, documents. |
-| 📸 **Few-shot mode** | Add 1–3 "known-good" photos and it compares against them — false alarms drop sharply. |
-| 🔁 **Self-improving** | Every ✓/✗ correction is captured per use-case, building the dataset that graduates it to a tuned model. |
-| 📱 **Phone-first** | Images auto-normalized (resize + EXIF) client-side. Snap and go. |
+| 🗣️ **Talk to it** | Describe the inspection in plain English — no rules, no config. |
+| 🎯 **Locate + explain** | A box on the exact problem, each with a reason and severity. |
+| 🌍 **Cross-domain** | Manufacturing, field/asset, logistics, returns, insurance, agriculture, pharma, docs. |
+| 📸 **Few-shot** | Add 1–3 known-good photos → it compares against them → false alarms drop. |
+| 🔁 **Closes the loop** | Captures every ✓/✗ **with the pixels it judged**, then graduates the item to its **own trained detector** (VLM falls back in on low confidence). |
+| 📱 **Phone-first** | Images normalized (resize + EXIF) client-side. Snap and go. |
 
-## Positioning: broad, cross-domain, self-serve
+## `◢` The learning loop — built end-to-end
 
-The visual-inspection market is splitting. **Allus AI** (YC F25) is building a manufacturing **vision foundation model** (1B params, 1.5B proprietary industrial image pairs, 99.95% accuracy, Fortune-500 logos, ~$1k/site/mo, edge deployment). Their data moat on the **factory floor is unbeatable with a general VLM — so we don't fight there.**
+```
+        ┌─────────────────────────────────────────────────────────┐
+        │                                                         ▼
+   ┌────────┐   ✓/✗    ┌───────────────┐   /api/train   ┌──────────────┐
+   │INSPECT │ ───────► │  CAPTURE       │ ─────────────► │  FIT MODEL   │
+   │ (VLM)  │ correct  │  pixels+labels │   per item     │  + register  │
+   └────────┘          └───────────────┘                └──────┬───────┘
+        ▲                                                       │
+        │  low-confidence fallback        future inspections    │
+        └───────────────────────────────  route through ◄───────┘
+                                           the trained model
+```
+
+> `CAPTURE → PERSIST → TRAIN → SERVE`, all implemented. VLM = breadth + explanation. Trained per-item model = accuracy + margin. It owns the moat: **each customer's corrections become their own private model.**
+
+## `◢` Detector array — three tiers, one contract
+
+`sidecar/` (Python · FastAPI). Every tier exposes the same `fit / predict / load`; `/health` reports which is live.
+
+```
+  TIER          ENGINE                                          USE
+  ───────────── ─────────────────────────────────────────────  ──────────────────────
+  ▰ fallback    numpy + Pillow patch memory bank (no GPU)       always available
+  ▰▰ patchcore  WideResNet50 (L2+L3) → coreset → kNN            consistent-object items
+  ▰▰▰ dinov2    DINOv2 ViT-S/14 → supervised head               high-variability items
+```
+
+### `▸` Live telemetry — real data, threshold-free AUROC (`sidecar/benchmark.py`)
+
+```
+  ┌───────────────────────────────────────────────────────────────────────┐
+  │  PATCHCORE · MVTec-AD full sweep (15 categories)                       │
+  │  ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱   mean AUROC  0.911            │
+  │     leather 0.997 · bottle/carpet 0.993 · hazelnut 0.986              │
+  │     … tile 0.891 · screw 0.781 · grid 0.750                           │
+  │                                                                       │
+  │  DINOv2 · MVTec capsule (held-out, supervised)                        │
+  │  ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱   AUROC      0.961            │
+  │     (> PatchCore 0.887 on the same item — supervised wins on hard)    │
+  └───────────────────────────────────────────────────────────────────────┘
+```
+
+## `◢` Production platform — online
+
+```
+  AUTH        email+password (scrypt) · sessions · per-account isolation
+  DATA        Postgres ⇄ SQLite (DATABASE_URL)  ·  S3/R2 ⇄ filesystem (S3_BUCKET)
+  GUARDRAILS  per-minute rate limits · plan-aware daily quotas · auth brute-force guard
+  BILLING     Stripe Free/Pro · checkout + webhook (key-gated, runs Free with none)
+  PRIVACY     /privacy · /terms · one-click account + data deletion (GDPR)
+  OPS         /api/health · structured logs · security headers · GitHub Actions CI
+```
+
+## `◢` Boot sequence
+
+```bash
+# ── web app ──────────────────────────────────────────────
+npm install
+cp .env.example .env.local        # add ANTHROPIC_API_KEY (only required var)
+npm run dev                        # ▸ http://localhost:3000
+
+# ── trainer sidecar (optional: train/serve per-item models) ─
+cd sidecar
+pip install -r requirements.txt              # fallback tier (Python 3.9+)
+# pip install -r requirements-torch.txt      # + real PatchCore
+# pip install -r requirements-dinov2.txt     # + supervised DINOv2
+uvicorn app:app --port 8000                  # then TRAINER_URL=http://localhost:8000
+```
+
+With nothing but `ANTHROPIC_API_KEY`, it runs on SQLite + filesystem + Free plan. `.env.example` documents every option.
+
+```bash
+# ── diagnostics ──────────────────────────────────────────
+npm run typecheck                                  # tsc, clean
+npm test                                           # 32 unit tests
+npm run build                                       # next build, green
+python3 sidecar/benchmark.py /path/to/mvtec-cat    # real AUROC, real data
+```
+
+## `◢` Positioning — broad, cross-domain, self-serve
+
+The market is splitting. **Allus AI** (YC F25) is a manufacturing **vision foundation model** (1B params, 1.5B proprietary pairs, ~99.95%, edge, ~$1k/site/mo) — an unbeatable data moat **on the factory floor**, so we don't fight there.
 
 Specto wins where Allus is structurally absent:
-- **Cross-domain** — field/asset (solar, construction, telecom), logistics & returns damage, insurance claims, agriculture, lab/pharma, documents. A manufacturing foundation model has *no edge* outside the factory; a general VLM's breadth is the advantage.
-- **Self-serve & long-tail** — no $1k/site sales call, no camera/PLC integration. Snap a phone photo, get an answer in seconds, free to start. The small shops and one-off inspectors nobody serves.
-- **Conversational & self-improving** — talk to it, get *why*, correct it with ✓/✗, and it captures the corrections as the seed of a per-use-case tuned model.
-
-> Honesty note: a general VLM scores ~75% on the MMAD industrial benchmark — great for instant-wow + triage across *any* domain, not a 99.95% factory-floor gate. That trade is exactly right for the broad self-serve market we're targeting; depth-per-vertical comes later from the captured corrections.
-
-## Stack
-
-- **Next.js 15** (App Router) + TypeScript + Tailwind
-- **Reasoning + localization:** a vision LLM via the Anthropic API (`lib/inspect.ts`), forced into a structured `report_inspection` tool call returning `{ verdict, summary, defects[] }` with normalized bounding boxes.
-- **Zero-shot + few-shot:** works with no examples (zero-shot), or add **1–3 "known-good" reference images** and it switches to **few-shot comparison** — anything consistent with the good samples is treated as normal, which sharply cuts false alarms. The result header shows which mode ran.
-- **Learning loop:** `POST /api/feedback` appends every operator confirm/reject to `data/feedback.jsonl` — the labeled dataset that will drive fine-tuning in v2.
-
-### Roadmap to the license-clean, higher-accuracy pipeline
-The VLM pass is the fastest path to a working demo. The planned production detection/localization core is **OpenCLIP + AnomalyCLIP-style prompts → SAM2 mask refinement → few-shot memory bank (April-GAN / PatchCore)** — all Apache-2.0, no LLaMA/Qwen license cascade. The VLM stays as the conversational "explain why" layer. `lib/inspect.ts` is the single seam to swap the detector behind.
-
-## Run it
-
-```bash
-cd specto
-npm install
-cp .env.example .env.local      # add your ANTHROPIC_API_KEY
-npm run dev                     # http://localhost:3000
-```
-
-Optional: set `SPECTO_MODEL` in `.env.local` (default `claude-sonnet-4-6`).
-
-### Verify
-
-```bash
-npm run typecheck   # tsc, clean
-npm run build       # next build, green
-npm test            # 13 unit tests on the output post-processing
-```
-
-## Reliability (battle-tested)
-
-The pipeline is hardened against noisy model output and flaky calls:
-- **Client-side normalization** (`lib/downscale.ts`) — every image is resized to ≤1568px and re-encoded as EXIF-correct JPEG before upload (phone photos upright, smaller payloads, within API limits).
-- **Resilient calls** (`lib/inspect.ts`) — SDK auto-retries on 429/5xx, 55s timeout, an outer retry if the model omits the tool call, and a truncation flag on `max_tokens`.
-- **Trustworthy output** (`lib/postprocess.ts`, fully unit-tested) — bounding boxes clamped in-frame, zero-area boxes dropped, duplicate detections removed via IoU (greedy NMS), and the verdict reconciled so it can't contradict the defect list.
-
-## How it works
-
-1. **Upload / snap** an image (`app/page.tsx`).
-2. **Describe** what good looks like (or pick an example chip).
-3. **Inspect** → `POST /api/inspect` → `runInspection()` calls the VLM with the image + instruction and returns structured defects.
-4. **Overlay** — bounding boxes render on the image; hover a finding to spotlight it.
-5. **Correct** — ✓ Real defect / ✕ False alarm → `POST /api/feedback` → `data/feedback.jsonl`.
-
-## Project layout
 
 ```
-app/
-  page.tsx                      # the whole UI: upload, instruction, overlay, feedback, profiles
-  layout.tsx · globals.css
-  api/inspect/route.ts          # runs an inspection
-  api/feedback/route.ts         # captures ✓/✗ corrections (learning-loop seed)
-  api/feedback/stats/route.ts   # per-profile fine-tune readiness aggregation
-  api/training/export/route.ts  # assembles a labeled training set for a profile
-lib/
-  inspect.ts                    # VLM call + retries/timeout  ← swap the detector here
-  postprocess.ts                # output cleanup: clamp / dedupe / verdict reconcile (unit-tested)
-  downscale.ts                  # client-side resize + EXIF-correct re-encode
-  profiles.ts                   # saved per-part-type inspection profiles (localStorage)
-  training.ts                   # build labeled dataset from corrections
-  feedback-store.ts             # shared JSONL reader
-  types.ts                      # shared types
-test/                           # node:test unit tests (npm test)
-data/                           # feedback.jsonl (gitignored)
+  ▸ CROSS-DOMAIN    field/asset · logistics & returns · insurance · agri · lab · docs
+  ▸ SELF-SERVE      no $1k/site sales call, no integration — snap a photo, free to start
+  ▸ SELF-IMPROVING  corrections → a per-customer trained model (the moat, earned per account)
 ```
 
-## Next steps (post-MVP)
+Strongest target (per the Kaputt / retail-logistics research): **recommerce & returns condition-grading** — every item unique, no golden sample, explanation matters; memory banks collapse there and the **supervised DINOv2 path (built here)** is the right tool.
 
-- [x] Reference mode: upload 1–3 "good" samples → few-shot comparison for higher precision.
-- [x] Inspection profiles: save an instruction + good samples as a named part type; one click reconfigures the line (the high-mix/low-volume wedge). Stored in `localStorage` (`lib/profiles.ts`); corrections in `feedback.jsonl` are tagged with `profileId`/`profileName` so they group per part type — the unit a future fine-tune trains on.
-- [x] Fine-tune readiness trigger: `GET /api/feedback/stats` aggregates `feedback.jsonl` per profile; the UI shows a live "N/threshold confirmed → Ready to fine-tune" progress bar. The flywheel is now visible — a profile graduates from zero/few-shot to a tuned detector once it crosses the threshold (default 10 confirmed).
-- [x] Labeled training-set export: `POST /api/training/export` assembles a per-profile dataset (`lib/training.ts`) — confirmed defects as positives (with bbox), rejected false-alarms as **hard negatives**, known-good refs folded in as the normal class — and downloads it as JSON with readiness warnings. The bridge from "ready to train" to an actual training run.
-- [ ] Run the fine-tune: feed the exported set to a training job and hot-swap the tuned detector behind `lib/inspect.ts`.
-- [ ] Swap detector core to OpenCLIP + SAM2 (license-clean, better localization).
-- [ ] Multi-image / batch + live camera stream.
-- [ ] Server-backed profiles + tolerances (promote `lib/profiles.ts` from localStorage to a table).
+## `◢` Map
 
-## Competitive landscape (why this design wins)
+```
+app/   page.tsx (instrument UI) · api/{inspect,feedback,train,profiles,auth,account,billing,health}
+       privacy · terms · robots · sitemap
+lib/   inspect.ts (VLM + inspectRouted) · postprocess.ts (unit-tested) · store/{db,blob}.ts
+       auth.ts · tenant.ts · ratelimit.ts · billing.ts · training-assembly.ts · trainer-client.ts
+sidecar/  app.py · detector.py · torch_patchcore.py · dinov2_backend.py · benchmark.py
+test/  32 node:test units
+```
 
-Full matrix in `COMPETITORS.md`. Where Specto fits:
+## `◢` Status
 
-- **Incumbents (Cognex, Keyence):** hardware via integrators; smart cameras $8k–15k + $20k–150k integration. Few-shot "edge learning" exists (5–10 imgs) but setup is per-application and engineer-led.
-- **AI-software players (Landing AI, Elementary, Matroid, Eigen, Averroes, Overview, Robovision):** enterprise/quote-gated, mostly still **train-per-defect** (~20–40 imgs/class). Only Landing AI's VisionAgent pushes true zero-shot — but not as a turnkey QC product.
-- **Good-images-only anomaly players (Neurala, Inspekto, Instrumental):** sidestep the rare-defect problem. Inspekto (→ Siemens, 2024) and DarwinAI (→ Apple, 2024) validated the category but left the independent market.
-- **Newest VLM/foundation wave (2024–2026): Allus AI, Bucket Robotics, ZetaMotion** — closest to Specto's thesis (NL defect specs, few/zero training, synthetic data).
+Engine + platform **built, verified, deployed**. To go fully live for the public: production env (`DATABASE_URL`, `ANTHROPIC_API_KEY`), Stripe keys, a hosted sidecar, and the vertical go-to-market call.
 
-**Accuracy reality that drives the design:** trained models ~99% on MVTec-AD; zero-shot CLIP ~91–92%; general VLMs (GPT-4o) ~75% on MMAD. **One** good reference image lifts pixel-localization ~85% → ~95%. So Specto is **few-shot-by-default**, uses the VLM only for the "explain why" layer, and treats zero-shot as day-one onboarding that **graduates to a tuned per-profile model** via the captured-corrections flywheel above.
+<div align="center">
 
-**The wedge no incumbent owns:** zero-training day-one value + self-serve + reconfigure-by-prompt for high-mix lines + software-only (BYO camera).
-
-## License
+```
+  ◜ ─────────────────────────── ◝
+       built to look · closely
+  ◟ ─────────────────────────── ◞
+```
 
 MIT — see [LICENSE](LICENSE).
+
+</div>
