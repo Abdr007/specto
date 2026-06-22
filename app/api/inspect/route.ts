@@ -6,6 +6,7 @@ import { appendInspection } from "@/lib/inspections";
 import { getProfile, getModel } from "@/lib/store/db";
 import { ensureOwnerKey } from "@/lib/tenant";
 import { enforceLimits } from "@/lib/ratelimit";
+import { logEvent } from "@/lib/log";
 import type { InspectRequest, InspectionRecord, InspectionResult } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -92,10 +93,12 @@ export async function POST(req: Request) {
       family,
     });
     const inspectionId = await captureInspection(body.image, result, body, backend, owner);
+    logEvent("info", "inspect", { backend, verdict: result.verdict, defects: result.defects.length, latencyMs: result.latencyMs });
     return NextResponse.json({ ...result, backend, inspectionId });
   } catch (err: any) {
     const msg = err?.message ?? "Inspection failed.";
     const status = /ANTHROPIC_API_KEY/.test(msg) ? 500 : 400;
+    logEvent("error", "inspect_failed", { msg, status });
     return NextResponse.json({ error: msg }, { status });
   }
 }

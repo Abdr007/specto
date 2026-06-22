@@ -231,6 +231,23 @@ export default function Home() {
         </p>
       </header>
 
+      {/* ── How it works (onboarding, until first upload) ───────────────── */}
+      {!image && !result && (
+        <section className="mb-6 grid gap-2.5 sm:grid-cols-3">
+          {[
+            ["01", "Show an image", "Upload or snap a photo of the thing you want checked."],
+            ["02", "Say what good looks like", "Describe it in plain words, or add 1–3 good samples."],
+            ["03", "Correct what it misses", "Confirm the real defects — it learns and trains its own detector."],
+          ].map(([n, t, d]) => (
+            <div key={n} className="rounded-xl border border-white/10 bg-optical-900/40 p-4">
+              <div className="readout text-beam-soft">{n}</div>
+              <div className="mt-1.5 font-display text-sm font-semibold text-neutral-100">{t}</div>
+              <p className="mt-1 text-[12px] leading-relaxed text-neutral-500">{d}</p>
+            </div>
+          ))}
+        </section>
+      )}
+
       {/* ── Presets (saved inspection profiles) ─────────────────────────── */}
       <section className="mb-4">
         <div className="flex items-center justify-between">

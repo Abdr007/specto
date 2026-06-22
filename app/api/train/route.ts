@@ -11,6 +11,7 @@ import { fitModel, trainerHealth, type FitImage } from "@/lib/trainer-client";
 import { insertModel, setProfileActiveModel } from "@/lib/store/db";
 import { ensureOwnerKey } from "@/lib/tenant";
 import { enforceLimits } from "@/lib/ratelimit";
+import { logEvent } from "@/lib/log";
 import type { ModelRecord, TrainingImage } from "@/lib/types";
 
 const FAMILIES: ModelRecord["family"][] = ["patchcore", "dinov2", "fallback"];
@@ -121,6 +122,7 @@ export async function POST(req: Request) {
   };
   await insertModel(record, owner);
   if (profileId) await setProfileActiveModel(profileId, fit.modelId, owner);
+  logEvent("info", "train", { tier: fit.family, trainingSetSize, profileId });
 
   return NextResponse.json({
     modelId: fit.modelId,
