@@ -97,7 +97,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ ...result, backend, inspectionId });
   } catch (err: any) {
     const msg = err?.message ?? "Inspection failed.";
-    const status = /ANTHROPIC_API_KEY/.test(msg) ? 500 : 400;
+    const status = /is not set/i.test(msg) ? 500 : 400; // missing provider key = server config
     logEvent("error", "inspect_failed", { msg, status });
     return NextResponse.json({ error: msg }, { status });
   }
