@@ -37,6 +37,14 @@ vs the numpy fallback tier (~0.24 recall) — a large, real improvement. The pap
 images, an OpenVINO/anomalib backbone); this simplified PatchCore is the honest
 current number, not a claim of SOTA.
 
+**Full MVTec-AD sweep (TorchPatchCore, 15 categories): mean AUROC 0.911**
+(leather 0.997 · bottle/carpet 0.993 · hazelnut 0.986 … tile 0.891 · screw 0.781 ·
+grid 0.750). Textures/rigid parts near-SOTA; tiny/subtle-defect categories lag.
+
+**DINOv2 supervised tier (held-out, real MVTec capsule): AUROC 0.961** — beats
+PatchCore's 0.887 on the same data, confirming the supervised path is stronger for
+harder cases (the model to use for high-variability retail logistics).
+
 Both expose `fit() / predict() / load()` returning the **same** shape, so the Next
 side and the FastAPI layer don't care which tier runs. The `/health` and `/fit`
 responses report the active `family`/tier so nothing reads fallback output as

@@ -1,0 +1,5 @@
+# Supervised DINOv2 tier — for high-variability profiles (retail logistics / recommerce).
+# Needs the torch tier too. Install:
+#   pip install -r requirements.txt -r requirements-torch.txt -r requirements-dinov2.txt
+# DINOv2 weights load via timm (the facebookresearch hub code needs Python 3.10+).
+timm>=1.0

@@ -271,7 +271,12 @@ def get_detector(family: str = "auto"):
       3. Fallback            — numpy/Pillow memory bank, always available.
     The response's `family` reports which actually ran.
     """
-    if family in ("patchcore", "auto", "dinov2"):
+    # Supervised tier — only on explicit request, since it needs labeled defects.
+    if family == "dinov2" and has_torch():
+        from dinov2_backend import DinoV2Detector  # type: ignore
+        return DinoV2Detector()
+
+    if family in ("patchcore", "auto"):
         if has_anomalib():
             from patchcore_backend import PatchCoreDetector  # type: ignore
             return PatchCoreDetector()
