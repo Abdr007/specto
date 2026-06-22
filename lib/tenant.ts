@@ -6,21 +6,32 @@
 import { cookies } from "next/headers";
 import { randomUUID } from "node:crypto";
 import { DEFAULT_OWNER } from "./store/db";
+import { currentUser } from "./auth";
 
 const COOKIE = "specto_owner";
 const ONE_YEAR = 60 * 60 * 24 * 365;
 
-/** Resolve the current owner key from the cookie, or DEFAULT_OWNER if absent. */
+/**
+ * Resolve the current owner key — the data-isolation boundary. A logged-in user
+ * owns `user_<id>`; otherwise we fall back to the anonymous browser cookie (or
+ * DEFAULT_OWNER). Authenticated identity always wins, so signing in migrates a
+ * visitor onto their real, durable tenant.
+ */
 export async function getOwnerKey(): Promise<string> {
+  const user = await currentUser();
+  if (user) return `user_${user.id}`;
   const store = await cookies();
   return store.get(COOKIE)?.value || DEFAULT_OWNER;
 }
 
 /**
- * Resolve the owner key, minting + setting a cookie on first visit. Call this from
- * a route that's allowed to set cookies (e.g. GET /api/profiles on load).
+ * Resolve the owner key, minting an anonymous cookie on first visit for logged-out
+ * users. Logged-in users resolve to their durable `user_<id>` (no cookie needed).
+ * Call from a route allowed to set cookies (e.g. GET /api/profiles on load).
  */
 export async function ensureOwnerKey(): Promise<string> {
+  const user = await currentUser();
+  if (user) return `user_${user.id}`;
   const store = await cookies();
   const existing = store.get(COOKIE)?.value;
   if (existing) return existing;

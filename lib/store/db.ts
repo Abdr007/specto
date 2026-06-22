@@ -67,6 +67,21 @@ CREATE TABLE IF NOT EXISTS profiles (
 );
 CREATE INDEX IF NOT EXISTS idx_profiles_owner ON profiles(owner_key);
 
+CREATE TABLE IF NOT EXISTS users (
+  id            TEXT PRIMARY KEY,
+  email         TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  created_at    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token      TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+
 CREATE TABLE IF NOT EXISTS models (
   id                TEXT PRIMARY KEY,
   owner_key         TEXT NOT NULL DEFAULT 'local',
@@ -332,6 +347,56 @@ export function setProfileActiveModel(
   getDb()
     .prepare("UPDATE profiles SET active_model_id = ? WHERE id = ? AND owner_key = ?")
     .run(modelId, id, ownerKey);
+}
+
+// ─── Users & sessions (auth) ─────────────────────────────────────────────────
+
+export interface UserRow {
+  id: string;
+  email: string;
+  passwordHash: string;
+  createdAt: string;
+}
+
+export function insertUser(u: UserRow): void {
+  getDb()
+    .prepare("INSERT INTO users (id, email, password_hash, created_at) VALUES (?,?,?,?)")
+    .run(u.id, u.email, u.passwordHash, u.createdAt);
+}
+
+function rowToUser(r: any): UserRow | null {
+  return r ? { id: r.id, email: r.email, passwordHash: r.password_hash, createdAt: r.created_at } : null;
+}
+
+export function getUserByEmail(email: string): UserRow | null {
+  return rowToUser(getDb().prepare("SELECT * FROM users WHERE email = ?").get(email.toLowerCase()));
+}
+
+export function getUserById(id: string): UserRow | null {
+  return rowToUser(getDb().prepare("SELECT * FROM users WHERE id = ?").get(id));
+}
+
+export function insertSession(token: string, userId: string, createdAt: string, expiresAt: string): void {
+  getDb()
+    .prepare("INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?,?,?,?)")
+    .run(token, userId, createdAt, expiresAt);
+}
+
+/** Resolve a session token to its user id if the session exists and hasn't expired. */
+export function getSessionUserId(token: string, nowIso: string): string | null {
+  const row = getDb()
+    .prepare("SELECT user_id, expires_at FROM sessions WHERE token = ?")
+    .get(token) as any;
+  if (!row) return null;
+  if (row.expires_at <= nowIso) {
+    deleteSession(token);
+    return null;
+  }
+  return row.user_id;
+}
+
+export function deleteSession(token: string): void {
+  getDb().prepare("DELETE FROM sessions WHERE token = ?").run(token);
 }
 
 // ─── Models (registry — populated in Phases 3/4) ─────────────────────────────

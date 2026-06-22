@@ -211,9 +211,12 @@ export default function Home() {
   return (
     <main className="mx-auto max-w-3xl px-4 py-8 sm:py-12">
       <header className="mb-8">
-        <div className="flex items-center gap-2">
-          <div className="h-7 w-7 rounded-md bg-white text-black grid place-items-center font-bold">S</div>
-          <h1 className="text-xl font-semibold tracking-tight">Specto</h1>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <div className="h-7 w-7 rounded-md bg-white text-black grid place-items-center font-bold">S</div>
+            <h1 className="text-xl font-semibold tracking-tight">Specto</h1>
+          </div>
+          <AuthBar />
         </div>
         <p className="mt-2 text-sm text-neutral-400">
           Inspect <span className="text-neutral-200">anything</span> — a part, a panel, a package, produce, a claim.
@@ -598,6 +601,101 @@ function TrainReadiness({
       >
         {exporting ? "Exporting…" : "↓ Export labeled training set"}
       </button>
+    </div>
+  );
+}
+
+/**
+ * Compact auth control in the header. Reloads on auth change so all data re-fetches
+ * under the new owner (logged-in users own a durable per-account tenant).
+ */
+function AuthBar() {
+  const [email, setEmail] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState({ email: "", password: "" });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((r) => r.json())
+      .then((d) => setEmail(d?.user?.email ?? null))
+      .catch(() => {});
+  }, []);
+
+  const submit = useCallback(
+    async (mode: "login" | "register") => {
+      setBusy(true);
+      setErr(null);
+      try {
+        const res = await fetch(`/api/auth/${mode}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(form),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data?.error ?? "Failed.");
+        window.location.reload();
+      } catch (e: any) {
+        setErr(e?.message ?? "Failed.");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [form]
+  );
+
+  const logout = useCallback(async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    window.location.reload();
+  }, []);
+
+  if (email) {
+    return (
+      <div className="flex items-center gap-2 text-xs">
+        <span className="text-neutral-400">{email}</span>
+        <button onClick={logout} className="rounded-lg border border-neutral-800 px-2.5 py-1 text-neutral-300 hover:border-neutral-600">
+          Sign out
+        </button>
+      </div>
+    );
+  }
+
+  if (!open) {
+    return (
+      <button onClick={() => setOpen(true)} className="rounded-lg border border-neutral-800 px-2.5 py-1 text-xs text-neutral-300 hover:border-neutral-600">
+        Sign in
+      </button>
+    );
+  }
+
+  return (
+    <div className="flex flex-col items-end gap-1.5">
+      <div className="flex items-center gap-1.5">
+        <input
+          type="email"
+          placeholder="email"
+          autoComplete="email"
+          value={form.email}
+          onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+          className="w-36 rounded-lg border border-neutral-800 bg-neutral-950/60 px-2 py-1 text-xs text-neutral-100 outline-none focus:border-neutral-600"
+        />
+        <input
+          type="password"
+          placeholder="password"
+          autoComplete="current-password"
+          value={form.password}
+          onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+          className="w-28 rounded-lg border border-neutral-800 bg-neutral-950/60 px-2 py-1 text-xs text-neutral-100 outline-none focus:border-neutral-600"
+        />
+        <button disabled={busy} onClick={() => submit("login")} className="rounded-lg bg-white px-2.5 py-1 text-xs font-semibold text-black disabled:opacity-40">
+          Sign in
+        </button>
+        <button disabled={busy} onClick={() => submit("register")} className="rounded-lg border border-neutral-800 px-2.5 py-1 text-xs text-neutral-300 hover:border-neutral-600 disabled:opacity-40">
+          Create
+        </button>
+      </div>
+      {err && <span className="text-[11px] text-red-400">{err}</span>}
     </div>
   );
 }
