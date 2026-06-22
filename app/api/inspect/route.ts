@@ -61,9 +61,9 @@ export async function POST(req: Request) {
     let modelId: string | null = null;
     let family = "auto";
     if (body.profileId) {
-      const profile = getProfile(body.profileId, owner);
+      const profile = await getProfile(body.profileId, owner);
       if (profile?.activeModelId) {
-        const model = getModel(profile.activeModelId, owner);
+        const model = await getModel(profile.activeModelId, owner);
         if (model && model.status === "ready") {
           modelId = model.id;
           family = model.family;

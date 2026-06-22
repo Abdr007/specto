@@ -18,9 +18,9 @@ export async function POST(req: Request) {
   }
 
   const owner = await getOwnerKey();
-  bumpProfileRun(id, owner);
+  await bumpProfileRun(id, owner);
   return NextResponse.json({
-    profiles: selectProfiles(owner).map((r) => ({
+    profiles: (await selectProfiles(owner)).map((r) => ({
       id: r.id,
       name: r.name,
       instruction: r.instruction,

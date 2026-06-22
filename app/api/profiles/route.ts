@@ -41,7 +41,7 @@ function toProfile(r: ProfileRow) {
 /** List profiles, minting the owner cookie on first load. */
 export async function GET() {
   const owner = await ensureOwnerKey();
-  return NextResponse.json({ profiles: selectProfiles(owner).map(toProfile) });
+  return NextResponse.json({ profiles: (await selectProfiles(owner)).map(toProfile) });
 }
 
 /** Create or update a profile by id, or by name when no id is supplied. */
@@ -64,8 +64,8 @@ export async function POST(req: Request) {
 
   // Resolve which row we're writing: explicit id, else an existing same-name profile, else new.
   const existing = body.id
-    ? getProfile(body.id, owner)
-    : selectProfiles(owner).find((p) => p.name.trim().toLowerCase() === name.toLowerCase()) ?? null;
+    ? await getProfile(body.id, owner)
+    : (await selectProfiles(owner)).find((p) => p.name.trim().toLowerCase() === name.toLowerCase()) ?? null;
 
   const row = {
     id: existing?.id ?? `p_${randomUUID()}`,
@@ -76,12 +76,12 @@ export async function POST(req: Request) {
     updatedAt: now,
     runCount: existing?.runCount ?? 0,
   };
-  upsertProfile(row, owner);
+  await upsertProfile(row, owner);
 
-  const saved = getProfile(row.id, owner);
+  const saved = await getProfile(row.id, owner);
   return NextResponse.json({
     profile: saved ? toProfile(saved) : toProfile({ ...row, activeModelId: null }),
-    profiles: selectProfiles(owner).map(toProfile),
+    profiles: (await selectProfiles(owner)).map(toProfile),
   });
 }
 
@@ -90,6 +90,6 @@ export async function DELETE(req: Request) {
   const id = new URL(req.url).searchParams.get("id");
   if (!id) return NextResponse.json({ error: "Missing profile id." }, { status: 400 });
   const owner = await getOwnerKey();
-  deleteProfileRow(id, owner);
-  return NextResponse.json({ profiles: selectProfiles(owner).map(toProfile) });
+  await deleteProfileRow(id, owner);
+  return NextResponse.json({ profiles: (await selectProfiles(owner)).map(toProfile) });
 }

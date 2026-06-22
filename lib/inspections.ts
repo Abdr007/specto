@@ -11,7 +11,7 @@ export async function appendInspection(
   record: InspectionRecord,
   ownerKey: string = DEFAULT_OWNER
 ): Promise<void> {
-  insertInspection(record, ownerKey);
+  await insertInspection(record, ownerKey);
 }
 
 /** Read every inspection for an owner. */

@@ -10,7 +10,7 @@ export async function appendFeedback(
   record: FeedbackRecord,
   ownerKey: string = DEFAULT_OWNER
 ): Promise<void> {
-  insertCorrection(record, ownerKey);
+  await insertCorrection(record, ownerKey);
 }
 
 /** Read every correction for an owner. Returns [] when there are none. */

@@ -58,22 +58,22 @@ export function validateCredentials(email: unknown, password: unknown): string |
 // ── register / login / session ───────────────────────────────────────────────
 
 /** Create an account. Throws if the email is already taken. */
-export function register(email: string, password: string): PublicUser {
+export async function register(email: string, password: string): Promise<PublicUser> {
   const normalized = email.toLowerCase();
-  if (getUserByEmail(normalized)) throw new Error("An account with that email already exists.");
+  if (await getUserByEmail(normalized)) throw new Error("An account with that email already exists.");
   const user: UserRow = {
     id: randomUUID(),
     email: normalized,
     passwordHash: hashPassword(password),
     createdAt: new Date().toISOString(),
   };
-  insertUser(user);
+  await insertUser(user);
   return { id: user.id, email: user.email };
 }
 
 /** Verify credentials and return the user, or null if they don't match. */
-export function authenticate(email: string, password: string): PublicUser | null {
-  const user = getUserByEmail(email.toLowerCase());
+export async function authenticate(email: string, password: string): Promise<PublicUser | null> {
+  const user = await getUserByEmail(email.toLowerCase());
   if (!user || !verifyPassword(password, user.passwordHash)) return null;
   return { id: user.id, email: user.email };
 }
@@ -83,7 +83,7 @@ export async function startSession(userId: string): Promise<void> {
   const token = randomBytes(32).toString("hex");
   const now = new Date();
   const expires = new Date(now.getTime() + SESSION_TTL_DAYS * 86_400_000);
-  insertSession(token, userId, now.toISOString(), expires.toISOString());
+  await insertSession(token, userId, now.toISOString(), expires.toISOString());
   const store = await cookies();
   store.set(SESSION_COOKIE, token, {
     httpOnly: true,
@@ -98,7 +98,7 @@ export async function startSession(userId: string): Promise<void> {
 export async function endSession(): Promise<void> {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
-  if (token) deleteSession(token);
+  if (token) await deleteSession(token);
   store.set(SESSION_COOKIE, "", { httpOnly: true, path: "/", maxAge: 0 });
 }
 
@@ -107,8 +107,8 @@ export async function currentUser(): Promise<PublicUser | null> {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  const userId = getSessionUserId(token, new Date().toISOString());
+  const userId = await getSessionUserId(token, new Date().toISOString());
   if (!userId) return null;
-  const user = getUserById(userId);
+  const user = await getUserById(userId);
   return user ? { id: user.id, email: user.email } : null;
 }

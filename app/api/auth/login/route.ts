@@ -16,7 +16,7 @@ export async function POST(req: Request) {
   }
 
   // Generic message either way — never reveal whether an email is registered.
-  const user = authenticate(body.email, body.password);
+  const user = await authenticate(body.email, body.password);
   if (!user) return NextResponse.json({ error: "Invalid email or password." }, { status: 401 });
 
   await startSession(user.id);

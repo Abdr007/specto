@@ -88,9 +88,9 @@ export async function assembleTrainingDataset(
   profileId: string | null,
   ownerKey: string = DEFAULT_OWNER
 ): Promise<TrainingDataset> {
-  const corrections = selectCorrections(ownerKey).filter((c) => (c.profileId ?? null) === profileId);
-  const inspectionsById = new Map(selectInspections(ownerKey).map((i) => [i.id, i]));
-  const profile = profileId ? getProfile(profileId, ownerKey) : null;
+  const corrections = (await selectCorrections(ownerKey)).filter((c) => (c.profileId ?? null) === profileId);
+  const inspectionsById = new Map((await selectInspections(ownerKey)).map((i) => [i.id, i]));
+  const profile = profileId ? await getProfile(profileId, ownerKey) : null;
   const profileName = profile?.name ?? corrections.find((c) => c.profileName)?.profileName ?? null;
   return buildDataset(profileId, profileName, corrections, inspectionsById, profile?.references ?? []);
 }

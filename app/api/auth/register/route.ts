@@ -15,7 +15,7 @@ export async function POST(req: Request) {
   if (invalid) return NextResponse.json({ error: invalid }, { status: 400 });
 
   try {
-    const user = register(body.email as string, body.password as string);
+    const user = await register(body.email as string, body.password as string);
     await startSession(user.id);
     return NextResponse.json({ user });
   } catch (err: any) {

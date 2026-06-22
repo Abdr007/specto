@@ -85,7 +85,7 @@ export async function POST(req: Request) {
     fit = await fitModel({ profileId, family, normal, anomaly });
   } catch (err: any) {
     // Record the failed attempt for observability, then surface the error.
-    insertModel(
+    await insertModel(
       {
         id: `mdl_${randomUUID()}`,
         profileId: profileId ?? "__unassigned__",
@@ -109,8 +109,8 @@ export async function POST(req: Request) {
     trainedAt: now,
     trainingSetSize,
   };
-  insertModel(record, owner);
-  if (profileId) setProfileActiveModel(profileId, fit.modelId, owner);
+  await insertModel(record, owner);
+  if (profileId) await setProfileActiveModel(profileId, fit.modelId, owner);
 
   return NextResponse.json({
     modelId: fit.modelId,
