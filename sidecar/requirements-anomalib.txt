@@ -1,0 +1,7 @@
+# Production tier — PatchCore via Anomalib. Needs Python >=3.10.
+# Install on top of requirements.txt to activate the patchcore backend:
+#   pip install -r requirements.txt -r requirements-anomalib.txt
+# Pin anomalib so patchcore_backend.py's Engine/export calls stay valid.
+anomalib==2.5.0
+torch>=2.6
+torchvision>=0.21

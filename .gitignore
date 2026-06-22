@@ -16,3 +16,8 @@ next-env.d.ts
 /data/*.db-shm
 /data/*.db-wal
 !/data/.gitkeep
+
+# Trainer sidecar artifacts
+/sidecar/models/
+__pycache__/
+*.pyc

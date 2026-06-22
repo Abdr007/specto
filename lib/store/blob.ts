@@ -64,3 +64,17 @@ export async function getImage(key: string): Promise<{ data: Buffer; mediaType: 
   const data = await readFile(path.join(IMAGES_DIR, safe));
   return { data, mediaType: MEDIA_BY_EXT[ext] };
 }
+
+/**
+ * Resolve a training-image ref to raw base64 (no data-URL prefix) for the trainer
+ * sidecar. Handles both storage forms: a blob key (img_…) or an inline data URL
+ * (profile references are stored as data URLs as of Phase 2).
+ */
+export async function resolveImageBase64(ref: string): Promise<{ base64: string; mediaType: string }> {
+  if (ref.startsWith("data:")) {
+    const { mediaType, data } = parseDataUrl(ref);
+    return { base64: data, mediaType };
+  }
+  const { data, mediaType } = await getImage(ref);
+  return { base64: data.toString("base64"), mediaType };
+}

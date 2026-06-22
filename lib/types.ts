@@ -83,18 +83,57 @@ export interface InspectRequest {
 export interface ModelRecord {
   id: string;
   profileId: string;
-  /** Which trainer produced it — memory-bank vs supervised head. */
-  family: "patchcore" | "dinov2";
+  /** Which trainer produced it — production memory-bank, supervised head, or the
+   *  numpy fallback tier (when torch/anomalib aren't installed). */
+  family: "patchcore" | "dinov2" | "fallback";
   status: "fitting" | "ready" | "failed";
-  /** Held-out metrics; precision-first (the domain's #1 constraint). */
-  metrics?: {
-    aupr: number;
-    auroc: number;
-    recallAt99Precision: number;
-    n: number;
-  };
+  /**
+   * Trainer-reported metrics. A flexible bag because the fallback tier reports
+   * in-sample separation while a supervised tier reports held-out AUROC / AUPR /
+   * recall@99%precision (precision-first — the domain's #1 constraint). The `holdout`
+   * flag inside tells consumers whether these are production-validated.
+   */
+  metrics?: Record<string, unknown>;
   trainedAt: string;
   trainingSetSize: number;
+}
+
+/** One image in an assembled training dataset (the join Phase 1 made possible). */
+export interface TrainingImage {
+  /** Blob key (img_…) or inline data URL (data:…) — resolve via resolveImageBase64. */
+  ref: string;
+  kind: "normal" | "anomaly";
+  /** Provenance: a known-good reference, a rejected false alarm, or a confirmed defect. */
+  source: "reference" | "false-alarm" | "confirmed-defect";
+  bbox?: BBox;
+  defectType?: string;
+}
+
+/**
+ * A per-profile dataset of actual images, ready to POST to the trainer sidecar.
+ * Normal class = profile references + rejected false alarms (hard negatives, which
+ * the domain's false-positive problem makes especially valuable). Anomaly class =
+ * confirmed defects with their boxes.
+ */
+export interface TrainingDataset {
+  profileId: string | null;
+  profileName: string | null;
+  normal: TrainingImage[];
+  anomaly: TrainingImage[];
+  counts: {
+    references: number;
+    falseAlarms: number;
+    confirmedDefects: number;
+    /** Corrections whose inspected pixels couldn't be resolved (e.g. pre-capture records). */
+    unresolved: number;
+  };
+  readiness: {
+    /** Hard minimum to fit at all (≥1 normal image). */
+    trainable: boolean;
+    /** Confirmed-defect count recommended before a fit is worthwhile. */
+    threshold: number;
+    warnings: string[];
+  };
 }
 
 /** One row of the learning-loop capture log (the seed of the self-improvement flywheel). */
