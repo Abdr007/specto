@@ -10,7 +10,7 @@ import { resolveImageBase64 } from "./store/blob";
 const TRAINED_TRUST = Number(process.env.SPECTO_TRAINED_TRUST || 0.15);
 
 const DEFAULT_MODEL = process.env.SPECTO_MODEL || "claude-sonnet-4-6";
-const GEMINI_MODEL = process.env.SPECTO_GEMINI_MODEL || "gemini-2.0-flash";
+const GEMINI_MODEL = process.env.SPECTO_GEMINI_MODEL || "gemini-2.5-flash-lite";
 
 // Reliability knobs. SDKs retry transient HTTP errors; we add an outer retry for the
 // rare case where the model returns no structured result.
