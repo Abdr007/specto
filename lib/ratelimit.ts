@@ -7,15 +7,12 @@
 // instances via the DB).
 
 import { getUsage, incrementUsage } from "./store/db";
+import { dailyLimit } from "./billing";
 
 const WINDOW_MS = 60_000;
 
-// limit knobs (env-overridable so tests/ops can tune without redeploy).
+// per-minute burst limit (env-overridable so tests/ops can tune without redeploy).
 const RATE_PER_MIN = Number(process.env.SPECTO_RATE_PER_MIN || 20);
-const DAILY: Record<string, number> = {
-  inspect: Number(process.env.SPECTO_DAILY_INSPECT || 200),
-  train: Number(process.env.SPECTO_DAILY_TRAIN || 20),
-};
 
 // owner+action -> recent request timestamps
 const buckets = new Map<string, number[]>();
@@ -60,7 +57,7 @@ export async function enforceLimits(ownerKey: string, action: "inspect" | "train
   if (!rate.ok) {
     return { ok: false, status: 429, error: "Too many requests — slow down.", retryAfterSec: Math.ceil(rate.retryAfterMs / 1000) };
   }
-  const limit = DAILY[action] ?? Infinity;
+  const limit = await dailyLimit(ownerKey, action); // plan-aware (Free vs Pro)
   const used = await getUsage(ownerKey, ymd(), action);
   if (used >= limit) {
     return { ok: false, status: 429, error: `Daily ${action} limit reached (${limit}). Try again tomorrow or upgrade your plan.` };

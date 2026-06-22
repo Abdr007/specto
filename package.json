@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "description": "Specto — zero-shot visual QC you talk to. Upload an image + a plain-English instruction, get defects localized and explained. No training.",
-  "engines": { "node": "22.x" },
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -19,7 +21,8 @@
     "next": "^15.5.19",
     "pg": "^8.22.0",
     "react": "19.0.0",
-    "react-dom": "19.0.0"
+    "react-dom": "19.0.0",
+    "stripe": "^22.2.2"
   },
   "devDependencies": {
     "@types/node": "^22",

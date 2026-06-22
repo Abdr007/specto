@@ -60,6 +60,11 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 
+CREATE TABLE IF NOT EXISTS billing (
+  owner_key TEXT PRIMARY KEY, plan TEXT NOT NULL DEFAULT 'free',
+  stripe_customer TEXT, stripe_sub TEXT, updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS usage_counters (
   owner_key TEXT NOT NULL, ymd TEXT NOT NULL, action TEXT NOT NULL,
   count INTEGER NOT NULL DEFAULT 0,
@@ -327,11 +332,41 @@ export async function deleteSession(token: string): Promise<void> {
   await query("DELETE FROM sessions WHERE token = ?", [token]);
 }
 
+// ─── Billing (plan per owner) ────────────────────────────────────────────────
+
+export async function getPlan(ownerKey: string): Promise<"free" | "pro"> {
+  const r = await one("SELECT plan FROM billing WHERE owner_key = ?", [ownerKey]);
+  return r?.plan === "pro" ? "pro" : "free";
+}
+
+export async function setPlan(
+  ownerKey: string,
+  plan: "free" | "pro",
+  stripeCustomer?: string | null,
+  stripeSub?: string | null
+): Promise<void> {
+  await query(
+    `INSERT INTO billing (owner_key, plan, stripe_customer, stripe_sub, updated_at)
+     VALUES (?,?,?,?,?)
+     ON CONFLICT(owner_key) DO UPDATE SET plan = excluded.plan,
+       stripe_customer = COALESCE(excluded.stripe_customer, billing.stripe_customer),
+       stripe_sub = COALESCE(excluded.stripe_sub, billing.stripe_sub),
+       updated_at = excluded.updated_at`,
+    [ownerKey, plan, stripeCustomer ?? null, stripeSub ?? null, new Date().toISOString()]
+  );
+}
+
+/** Find the owner behind a Stripe subscription (for subscription.deleted webhooks). */
+export async function getOwnerByStripeSub(sub: string): Promise<string | null> {
+  const r = await one("SELECT owner_key FROM billing WHERE stripe_sub = ?", [sub]);
+  return r?.owner_key ?? null;
+}
+
 // ─── Account / data deletion (GDPR) ──────────────────────────────────────────
 
 /** Delete all owner-scoped data (caller deletes the blobs first via image refs). */
 export async function deleteAllForOwner(ownerKey: string): Promise<void> {
-  for (const table of ["inspections", "corrections", "profiles", "models", "usage_counters"] as const) {
+  for (const table of ["inspections", "corrections", "profiles", "models", "usage_counters", "billing"] as const) {
     await query(`DELETE FROM ${table} WHERE owner_key = ?`, [ownerKey]);
   }
 }
