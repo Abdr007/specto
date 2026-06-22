@@ -4,16 +4,100 @@
 
 :root {
   color-scheme: dark;
+  --beam: #ffb454;
+  --phosphor: #5fe3c0;
 }
 
 html,
 body {
-  background: #0a0a0b;
-  color: #ededed;
+  background: #070a11;
+  color: #e9edf5;
+  font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
 }
 
-/* Subtle dotted grid backdrop for the "instrument" feel. */
-.bg-grid {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px);
-  background-size: 22px 22px;
+/* Optical-bench backdrop: faint measurement grid + a soft top-lit vignette, so the
+   page reads like the inside of an inspection rig rather than a flat dark theme. */
+.bg-bench {
+  background-color: #070a11;
+  background-image:
+    radial-gradient(1100px 520px at 50% -10%, rgba(255, 180, 84, 0.06), transparent 70%),
+    linear-gradient(to right, rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+  background-size: 100% 100%, 40px 40px, 40px 40px;
+}
+
+/* Monospace "machine readout" label — eyebrows, metrics, status. */
+.readout {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  font-size: 10px;
+  color: #6b7689;
+}
+
+/* Status LED dot. */
+.led {
+  height: 7px;
+  width: 7px;
+  border-radius: 9999px;
+  background: var(--beam);
+  color: var(--beam); /* drives the pulse box-shadow */
+}
+
+/* The signature: ROI corner brackets framing the inspection viewport, like a
+   machine-vision region-of-interest. Drawn with layered gradients on ::before. */
+.roi {
+  position: relative;
+}
+.roi::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  border-radius: 14px;
+  padding: 0;
+  background:
+    linear-gradient(var(--beam), var(--beam)) left top / 22px 2px no-repeat,
+    linear-gradient(var(--beam), var(--beam)) left top / 2px 22px no-repeat,
+    linear-gradient(var(--beam), var(--beam)) right top / 22px 2px no-repeat,
+    linear-gradient(var(--beam), var(--beam)) right top / 2px 22px no-repeat,
+    linear-gradient(var(--beam), var(--beam)) left bottom / 22px 2px no-repeat,
+    linear-gradient(var(--beam), var(--beam)) left bottom / 2px 22px no-repeat,
+    linear-gradient(var(--beam), var(--beam)) right bottom / 22px 2px no-repeat,
+    linear-gradient(var(--beam), var(--beam)) right bottom / 2px 22px no-repeat;
+  opacity: 0.85;
+}
+
+/* The scan-line that sweeps the viewport while an inspection runs. */
+.scanline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 14%;
+  background: linear-gradient(to bottom, transparent, rgba(255, 180, 84, 0.18), rgba(255, 180, 84, 0.55), rgba(255, 180, 84, 0.18), transparent);
+  box-shadow: 0 0 24px 4px rgba(255, 180, 84, 0.25);
+  pointer-events: none;
+}
+
+/* Reticle crosshair grid inside the empty viewport. */
+.reticle {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.beam-glow {
+  box-shadow: 0 0 0 1px rgba(255, 180, 84, 0.25), 0 8px 30px -8px rgba(255, 180, 84, 0.4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scanline { display: none; }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }
