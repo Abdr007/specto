@@ -24,7 +24,7 @@ form + accepting the licence.
 - **Name:** _<your full name>_
 - **Title / role:** _<e.g. Founder / Researcher>_
 - **Institution / organization:** _<your company or affiliation>_
-- **Email:** xoheb@flash.trade  *(confirm this is the right one)*
+- **Email:** abdul.rahman245250@gmail.com
 - **Mailing address:** _<required by the form>_
 - **Intended use (suggested wording):**
   > "Academic and research benchmarking of zero-shot and few-shot visual
