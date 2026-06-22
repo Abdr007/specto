@@ -60,6 +60,12 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 
+CREATE TABLE IF NOT EXISTS usage_counters (
+  owner_key TEXT NOT NULL, ymd TEXT NOT NULL, action TEXT NOT NULL,
+  count INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (owner_key, ymd, action)
+);
+
 CREATE TABLE IF NOT EXISTS models (
   id TEXT PRIMARY KEY, owner_key TEXT NOT NULL DEFAULT 'local', profile_id TEXT NOT NULL,
   family TEXT NOT NULL, status TEXT NOT NULL, metrics_json TEXT, trained_at TEXT NOT NULL,
@@ -319,6 +325,23 @@ export async function getSessionUserId(token: string, nowIso: string): Promise<s
 
 export async function deleteSession(token: string): Promise<void> {
   await query("DELETE FROM sessions WHERE token = ?", [token]);
+}
+
+// ─── Usage (daily quotas) ────────────────────────────────────────────────────
+
+export async function getUsage(ownerKey: string, ymd: string, action: string): Promise<number> {
+  const r = await one("SELECT count FROM usage_counters WHERE owner_key = ? AND ymd = ? AND action = ?", [ownerKey, ymd, action]);
+  return r ? Number(r.count) : 0;
+}
+
+/** Increment and return the new daily count for (owner, action). */
+export async function incrementUsage(ownerKey: string, ymd: string, action: string): Promise<number> {
+  await query(
+    `INSERT INTO usage_counters (owner_key, ymd, action, count) VALUES (?,?,?,1)
+     ON CONFLICT(owner_key, ymd, action) DO UPDATE SET count = usage_counters.count + 1`,
+    [ownerKey, ymd, action]
+  );
+  return getUsage(ownerKey, ymd, action);
 }
 
 // ─── Models (registry) ───────────────────────────────────────────────────────

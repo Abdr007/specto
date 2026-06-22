@@ -4,7 +4,8 @@ import { inspectRouted } from "@/lib/inspect";
 import { putImageFromDataUrl } from "@/lib/store/blob";
 import { appendInspection } from "@/lib/inspections";
 import { getProfile, getModel } from "@/lib/store/db";
-import { getOwnerKey } from "@/lib/tenant";
+import { ensureOwnerKey } from "@/lib/tenant";
+import { enforceLimits } from "@/lib/ratelimit";
 import type { InspectRequest, InspectionRecord, InspectionResult } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -54,7 +55,19 @@ export async function POST(req: Request) {
   }
 
   try {
-    const owner = await getOwnerKey();
+    // ensureOwnerKey (not getOwnerKey) so each anonymous browser gets a stable,
+    // distinct owner — otherwise all anonymous traffic shares one rate-limit bucket.
+    const owner = await ensureOwnerKey();
+
+    // Cost/abuse control: per-minute burst limit + daily quota before any VLM work.
+    const limit = await enforceLimits(owner, "inspect");
+    if (!limit.ok) {
+      return NextResponse.json(
+        { error: limit.error, ...(limit.retryAfterSec ? { retryAfterSec: limit.retryAfterSec } : {}) },
+        { status: limit.status }
+      );
+    }
+
     const references = Array.isArray(body.references) ? body.references : [];
 
     // Route through the profile's trained model when it has one (Phase 4).

@@ -9,7 +9,8 @@ import { assembleTrainingDataset } from "@/lib/training-assembly";
 import { resolveImageBase64 } from "@/lib/store/blob";
 import { fitModel, trainerHealth, type FitImage } from "@/lib/trainer-client";
 import { insertModel, setProfileActiveModel } from "@/lib/store/db";
-import { getOwnerKey } from "@/lib/tenant";
+import { ensureOwnerKey } from "@/lib/tenant";
+import { enforceLimits } from "@/lib/ratelimit";
 import type { ModelRecord, TrainingImage } from "@/lib/types";
 
 const FAMILIES: ModelRecord["family"][] = ["patchcore", "dinov2", "fallback"];
@@ -47,7 +48,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
-  const owner = await getOwnerKey();
+  const owner = await ensureOwnerKey();
+
+  const limit = await enforceLimits(owner, "train");
+  if (!limit.ok) {
+    return NextResponse.json(
+      { error: limit.error, ...(limit.retryAfterSec ? { retryAfterSec: limit.retryAfterSec } : {}) },
+      { status: limit.status }
+    );
+  }
+
   const profileId = body.profileId ?? null;
   const family = body.family ?? "auto";
 
