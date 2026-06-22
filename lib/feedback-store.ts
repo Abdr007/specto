@@ -1,33 +1,21 @@
-// Server-side reader for the learning-loop capture log (data/feedback.jsonl).
-// Single source of truth for parsing the log so the stats and export routes agree.
+// Server-side access to the learning-loop corrections. Backed by SQLite
+// (lib/store/db.ts) as of Phase 2; the async read signature is kept so the stats
+// and export routes don't change, and they continue to agree on one source of truth.
 
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import type { FeedbackRecord } from "./types";
+import { insertCorrection, selectCorrections, DEFAULT_OWNER } from "./store/db";
 
-export const LOG_FILE = path.join(process.cwd(), "data", "feedback.jsonl");
+/** Persist one operator correction. */
+export async function appendFeedback(
+  record: FeedbackRecord,
+  ownerKey: string = DEFAULT_OWNER
+): Promise<void> {
+  insertCorrection(record, ownerKey);
+}
 
-/** Read and parse every valid record from the log. Returns [] if the log is absent. */
-export async function readFeedback(): Promise<FeedbackRecord[]> {
-  let raw: string;
-  try {
-    raw = await readFile(LOG_FILE, "utf8");
-  } catch {
-    return []; // no feedback yet — a valid empty state
-  }
-
-  const out: FeedbackRecord[] = [];
-  for (const line of raw.split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    try {
-      const rec = JSON.parse(trimmed) as FeedbackRecord;
-      if (rec.decision === "confirm" || rec.decision === "reject") out.push(rec);
-    } catch {
-      // skip a single malformed line rather than failing the whole read
-    }
-  }
-  return out;
+/** Read every correction for an owner. Returns [] when there are none. */
+export async function readFeedback(ownerKey: string = DEFAULT_OWNER): Promise<FeedbackRecord[]> {
+  return selectCorrections(ownerKey);
 }
 
 /** The key used to bucket records by profile; null profile → the shared "unassigned" bucket. */

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { readFeedback } from "@/lib/feedback-store";
+import { getOwnerKey } from "@/lib/tenant";
 import { buildTrainingSet } from "@/lib/training";
 
 export const runtime = "nodejs";
@@ -23,7 +24,7 @@ export async function POST(req: Request) {
   const profileId = body.profileId ?? null;
   const referenceCount = Number.isFinite(body.referenceCount) ? Number(body.referenceCount) : 0;
 
-  const all = await readFeedback();
+  const all = await readFeedback(await getOwnerKey());
   const records = all.filter((r) => (r.profileId ?? null) === profileId);
 
   if (records.length === 0) {

@@ -12,4 +12,7 @@ next-env.d.ts
 # Learning-loop capture (operator corrections + inspected pixels) — local only for the MVP
 /data/*.jsonl
 /data/images/
+/data/*.db
+/data/*.db-shm
+/data/*.db-wal
 !/data/.gitkeep

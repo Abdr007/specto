@@ -1,15 +1,12 @@
 import { NextResponse } from "next/server";
-import { appendFile, mkdir } from "node:fs/promises";
-import path from "node:path";
+import { appendFeedback } from "@/lib/feedback-store";
+import { getOwnerKey } from "@/lib/tenant";
 import type { FeedbackRecord } from "@/lib/types";
 
 export const runtime = "nodejs";
 
-// The learning-loop seed: every operator confirm/reject is appended to a JSONL log.
-// In production this becomes the labeled dataset that silently fine-tunes the model.
-// For the MVP we just durably capture it on disk.
-const DATA_DIR = path.join(process.cwd(), "data");
-const LOG_FILE = path.join(DATA_DIR, "feedback.jsonl");
+// The learning-loop seed: every operator confirm/reject is persisted (SQLite as of
+// Phase 2) as the labeled signal that graduates a profile to its own trained model.
 
 export async function POST(req: Request) {
   let body: Partial<FeedbackRecord>;
@@ -38,8 +35,7 @@ export async function POST(req: Request) {
   };
 
   try {
-    await mkdir(DATA_DIR, { recursive: true });
-    await appendFile(LOG_FILE, JSON.stringify(record) + "\n", "utf8");
+    await appendFeedback(record, await getOwnerKey());
   } catch (err: any) {
     return NextResponse.json({ error: err?.message ?? "Failed to persist feedback." }, { status: 500 });
   }

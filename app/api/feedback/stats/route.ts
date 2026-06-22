@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { readFeedback, bucketKey } from "@/lib/feedback-store";
+import { getOwnerKey } from "@/lib/tenant";
 import { TRAIN_READY_THRESHOLD } from "@/lib/training";
 import type { FeedbackStatsResponse, ProfileStats } from "@/lib/types";
 
@@ -14,7 +15,7 @@ interface Bucket {
 }
 
 export async function GET() {
-  const records = await readFeedback();
+  const records = await readFeedback(await getOwnerKey());
 
   const buckets = new Map<string, Bucket>();
   for (const rec of records) {

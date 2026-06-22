@@ -76,6 +76,27 @@ export interface InspectRequest {
   profileName?: string | null;
 }
 
+/**
+ * A trained, per-profile detector in the model registry. Populated once a profile
+ * graduates from VLM zero/few-shot to its own fitted model (Phases 3/4).
+ */
+export interface ModelRecord {
+  id: string;
+  profileId: string;
+  /** Which trainer produced it — memory-bank vs supervised head. */
+  family: "patchcore" | "dinov2";
+  status: "fitting" | "ready" | "failed";
+  /** Held-out metrics; precision-first (the domain's #1 constraint). */
+  metrics?: {
+    aupr: number;
+    auroc: number;
+    recallAt99Precision: number;
+    n: number;
+  };
+  trainedAt: string;
+  trainingSetSize: number;
+}
+
 /** One row of the learning-loop capture log (the seed of the self-improvement flywheel). */
 export interface FeedbackRecord {
   ts: string;

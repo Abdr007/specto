@@ -75,7 +75,7 @@ export default function Home() {
 
   // Load saved inspection profiles + learning-loop stats on mount (client-only).
   useEffect(() => {
-    setProfiles(loadProfiles());
+    loadProfiles().then(setProfiles);
     refreshStats();
   }, [refreshStats]);
 
@@ -88,12 +88,12 @@ export default function Home() {
     setError(null);
   }, []);
 
-  const saveCurrentProfile = useCallback(() => {
+  const saveCurrentProfile = useCallback(async () => {
     const active = profiles.find((p) => p.id === activeProfileId);
     const suggested = active?.name ?? "";
     const name = window.prompt("Name this inspection profile (part type):", suggested)?.trim();
     if (!name) return;
-    const { profile, profiles: next } = saveProfile({
+    const { profile, profiles: next } = await saveProfile({
       id: active && active.name === name ? active.id : undefined,
       name,
       instruction,
@@ -104,8 +104,8 @@ export default function Home() {
   }, [profiles, activeProfileId, instruction, references]);
 
   const removeProfile = useCallback(
-    (id: string) => {
-      const next = deleteProfile(id);
+    async (id: string) => {
+      const next = await deleteProfile(id);
       setProfiles(next);
       if (activeProfileId === id) setActiveProfileId(null);
     },
@@ -167,7 +167,7 @@ export default function Home() {
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error ?? "Inspection failed.");
       setResult(data as InspectionResult);
-      if (activeProfileId) setProfiles(markProfileUsed(activeProfileId));
+      if (activeProfileId) markProfileUsed(activeProfileId).then(setProfiles);
     } catch (err: any) {
       setError(err?.message ?? "Something went wrong.");
     } finally {

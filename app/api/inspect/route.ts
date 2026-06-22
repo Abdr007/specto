@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { runInspection } from "@/lib/inspect";
 import { putImageFromDataUrl } from "@/lib/store/blob";
 import { appendInspection } from "@/lib/inspections";
+import { getOwnerKey } from "@/lib/tenant";
 import type { InspectRequest, InspectionRecord, InspectionResult } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -30,7 +31,7 @@ async function captureInspection(
       backend: "vlm",
       createdAt: new Date().toISOString(),
     };
-    await appendInspection(record);
+    await appendInspection(record, await getOwnerKey());
     return record.id;
   } catch {
     return undefined;
