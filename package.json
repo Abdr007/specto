@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Specto — zero-shot visual QC you talk to. Upload an image + a plain-English instruction, get defects localized and explained. No training.",
+  "engines": { "node": "22.x" },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
