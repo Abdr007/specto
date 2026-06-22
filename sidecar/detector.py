@@ -237,7 +237,7 @@ def _severity(score: float, thresh: float) -> str:
 # Detector selection
 # ──────────────────────────────────────────────────────────────────────────────
 
-def has_patchcore() -> bool:
+def has_anomalib() -> bool:
     try:
         import torch  # noqa: F401
         import anomalib  # noqa: F401
@@ -246,13 +246,36 @@ def has_patchcore() -> bool:
         return False
 
 
-def get_detector(family: str = "auto"):
-    """Resolve a detector. `family`: 'patchcore' | 'fallback' | 'auto'.
+def has_torch() -> bool:
+    try:
+        import torch  # noqa: F401
+        import torchvision  # noqa: F401
+        return True
+    except Exception:
+        return False
 
-    'auto'/'patchcore' use Anomalib's PatchCore when importable; otherwise we fall
-    back to the numpy detector (and the response says so via `family`).
+
+# Back-compat alias used by /health.
+def has_patchcore() -> bool:
+    return has_anomalib() or has_torch()
+
+
+def get_detector(family: str = "auto"):
+    """Resolve a detector. `family`: 'patchcore' | 'fallback' | 'auto' | 'dinov2'.
+
+    Tiered, strongest-available first:
+      1. Anomalib PatchCore  — when torch + anomalib import (Py >=3.10): adds
+         export/edge deployment on top of PatchCore.
+      2. Torch PatchCore     — when torch + torchvision import (Py 3.9+): the real
+         PatchCore algorithm (WideResNet50 features + coreset + kNN), no anomalib.
+      3. Fallback            — numpy/Pillow memory bank, always available.
+    The response's `family` reports which actually ran.
     """
-    if family in ("patchcore", "auto", "dinov2") and has_patchcore():
-        from patchcore_backend import PatchCoreDetector  # type: ignore
-        return PatchCoreDetector()
+    if family in ("patchcore", "auto", "dinov2"):
+        if has_anomalib():
+            from patchcore_backend import PatchCoreDetector  # type: ignore
+            return PatchCoreDetector()
+        if has_torch():
+            from torch_patchcore import TorchPatchCoreDetector  # type: ignore
+            return TorchPatchCoreDetector()
     return FallbackDetector()

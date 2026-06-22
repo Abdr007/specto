@@ -1,0 +1,6 @@
+# Production PatchCore tier WITHOUT anomalib — works on Python 3.9+.
+# The real PatchCore algorithm (pretrained WideResNet50 features + coreset + kNN).
+# Install on top of requirements.txt:
+#   pip install -r requirements.txt -r requirements-torch.txt
+torch>=2.2
+torchvision>=0.17

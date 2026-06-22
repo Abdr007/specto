@@ -9,7 +9,33 @@ calls this service to **fit** a per-profile model and **predict** with it.
 | Tier | Deps | When | Notes |
 |---|---|---|---|
 | **fallback** | numpy + Pillow | always | PatchCore-shaped memory bank over simple patch features. Weak but real; no GPU, no torch. Runs on Python 3.9+. |
-| **patchcore** | torch + anomalib | when importable (Py ≥3.10) | Production path. Auto-selected. For consistent-object profiles (solar, pharma, parts). |
+| **torch PatchCore** | torch + torchvision | when importable (Py 3.9+) | **Real PatchCore** — pretrained WideResNet50 (layer2+3) features + coreset memory bank + kNN. No anomalib needed. The production-quality tier. |
+| **anomalib PatchCore** | torch + anomalib | when importable (Py ≥3.10) | Adds export / OpenVINO edge deployment on top of PatchCore. Auto-selected over the torch tier when present. |
+
+Auto-selection prefers anomalib → torch PatchCore → fallback, strongest first. The
+`/health` and `/fit` responses report which tier actually ran (`family`).
+
+> For **high-variability** profiles (retail logistics / recommerce), the Kaputt
+> research says a supervised **DINOv2** head beats PatchCore (94% vs 55% AUROC).
+> Wire it as a `family="dinov2"` backend — the next model.
+
+## Benchmark (real data, reproducible)
+
+Measured on the **real MVTec-AD capsule** category (60 real good images to fit, the
+full real test set to score — no synthetic data):
+
+```
+$ python3 benchmark.py /path/to/capsule 60
+detector tier: TorchPatchCoreDetector
+=== capsule: image-level AUROC = 0.909 ===
+  @ specificity 0.90: recall 0.78   @ specificity 0.95: recall 0.70
+  squeeze 1.00 · poke 0.95 · crack 0.87 · faulty_imprint 0.64 · scratch 0.48
+```
+
+vs the numpy fallback tier (~0.24 recall) — a large, real improvement. The paper's
+~0.98 needs the known extras (greedy coreset, score reweighting, all 219 train
+images, an OpenVINO/anomalib backbone); this simplified PatchCore is the honest
+current number, not a claim of SOTA.
 
 Both expose `fit() / predict() / load()` returning the **same** shape, so the Next
 side and the FastAPI layer don't care which tier runs. The `/health` and `/fit`

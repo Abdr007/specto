@@ -6,9 +6,10 @@ FROM python:3.11-slim
 ARG TIER=fallback
 WORKDIR /app
 
-COPY requirements.txt requirements-anomalib.txt ./
+COPY requirements.txt requirements-torch.txt requirements-anomalib.txt ./
 RUN pip install --no-cache-dir -r requirements.txt && \
-    if [ "$TIER" = "anomalib" ]; then pip install --no-cache-dir -r requirements-anomalib.txt; fi
+    if [ "$TIER" = "torch" ]; then pip install --no-cache-dir -r requirements-torch.txt; fi && \
+    if [ "$TIER" = "anomalib" ]; then pip install --no-cache-dir -r requirements-torch.txt -r requirements-anomalib.txt; fi
 
 COPY . .
 
