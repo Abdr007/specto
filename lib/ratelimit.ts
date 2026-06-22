@@ -38,6 +38,15 @@ export function _resetRateLimiter(): void {
   buckets.clear();
 }
 
+const AUTH_RATE_PER_MIN = Number(process.env.SPECTO_AUTH_RATE_PER_MIN || 10);
+
+/** Per-IP burst limit for auth endpoints — brute-force / credential-stuffing guard. */
+export function enforceAuthRate(req: Request): { ok: boolean; retryAfterSec: number } {
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const r = checkRate(`auth:${ip}`, AUTH_RATE_PER_MIN);
+  return { ok: r.ok, retryAfterSec: Math.ceil(r.retryAfterMs / 1000) };
+}
+
 const ymd = (d = new Date()) => d.toISOString().slice(0, 10);
 
 export interface LimitResult {

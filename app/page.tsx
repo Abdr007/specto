@@ -606,15 +606,31 @@ function TrainReadiness({
 }
 
 /** Compact auth control. Reloads on auth change so data re-fetches under the new owner. */
+type Usage = { plan: "free" | "pro"; inspect: { used: number; limit: number }; train: { used: number; limit: number } };
+
 function AuthBar() {
   const [email, setEmail] = useState<string | null>(null);
+  const [usage, setUsage] = useState<Usage | null>(null);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ email: "", password: "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/auth/me").then((r) => r.json()).then((d) => setEmail(d?.user?.email ?? null)).catch(() => {});
+    fetch("/api/auth/me")
+      .then((r) => r.json())
+      .then((d) => {
+        setEmail(d?.user?.email ?? null);
+        if (d?.user) fetch("/api/account/usage").then((r) => r.json()).then(setUsage).catch(() => {});
+      })
+      .catch(() => {});
+  }, []);
+
+  const upgrade = useCallback(async () => {
+    const res = await fetch("/api/billing/checkout", { method: "POST" });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.url) window.location.href = data.url;
+    else window.alert(data.error || "Upgrade isn't available yet.");
   }, []);
 
   const submit = useCallback(
@@ -653,6 +669,17 @@ function AuthBar() {
   if (email) {
     return (
       <div className="flex items-center gap-2 font-mono text-[11px]">
+        {usage && (
+          <span className="hidden text-neutral-500 sm:inline" title={`${usage.inspect.used}/${usage.inspect.limit} inspections today`}>
+            <span className={usage.plan === "pro" ? "text-beam-soft" : "text-neutral-400"}>{usage.plan}</span>
+            {" · "}{usage.inspect.used}/{usage.inspect.limit}
+          </span>
+        )}
+        {usage?.plan === "free" && (
+          <button onClick={upgrade} className="rounded-md border border-beam/40 px-2.5 py-1 uppercase tracking-wider text-beam-soft hover:bg-beam/10">
+            Upgrade
+          </button>
+        )}
         <span className="text-neutral-400">{email}</span>
         <button onClick={logout} className="rounded-md border border-white/10 px-2.5 py-1 uppercase tracking-wider text-neutral-300 hover:border-white/25">
           Sign out

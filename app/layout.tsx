@@ -7,10 +7,24 @@ const display = Space_Grotesk({ subsets: ["latin"], variable: "--font-display", 
 const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono", weight: ["400", "500", "700"], display: "swap" });
 const body = Inter({ subsets: ["latin"], variable: "--font-body", display: "swap" });
 
+const DESCRIPTION =
+  "An inspection instrument you talk to. Show it an image, say what good looks like, and it locates and explains every defect — then learns your corrections and trains its own detector. No setup.";
+
 export const metadata: Metadata = {
+  metadataBase: new URL("https://specto-sage.vercel.app"),
   title: "Specto — point it at anything, see what's wrong",
-  description:
-    "An inspection instrument you talk to. Show it an image, say what good looks like, and it locates and explains every defect — then learns your corrections and trains its own detector. No setup.",
+  description: DESCRIPTION,
+  applicationName: "Specto",
+  keywords: ["visual inspection", "anomaly detection", "defect detection", "quality control", "computer vision"],
+  openGraph: {
+    title: "Specto — point it at anything, see what's wrong",
+    description: DESCRIPTION,
+    url: "/",
+    siteName: "Specto",
+    type: "website",
+  },
+  twitter: { card: "summary_large_image", title: "Specto", description: DESCRIPTION },
+  robots: { index: true, follow: true },
 };
 
 export const viewport: Viewport = {

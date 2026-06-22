@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
 import { register, startSession, validateCredentials } from "@/lib/auth";
+import { enforceAuthRate } from "@/lib/ratelimit";
 
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
+  const rate = enforceAuthRate(req);
+  if (!rate.ok) {
+    return NextResponse.json({ error: "Too many attempts — wait a minute." }, { status: 429 });
+  }
   let body: { email?: string; password?: string };
   try {
     body = await req.json();
